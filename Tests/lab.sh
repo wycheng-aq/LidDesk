@@ -15,8 +15,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST
-clang -Wall -Wextra -Werror -Wno-unused-parameter -fobjc-arc -DLD_TEST -ISources \
-    -framework Cocoa -framework IOKit -framework CoreGraphics \
+clang -Wall -Wextra -Werror -Wno-unused-parameter -fobjc-arc -DLD_TEST -ISources -ICommon \
+    -framework Cocoa -framework IOKit -framework CoreGraphics -framework UniformTypeIdentifiers Common/*.m \
     Sources/*.m Tests/Scenario.m -o "$app/Contents/MacOS/LidDeskLab"
 mkdir -p "$app/Contents/Resources"
 cp -R Resources/*.lproj "$app/Contents/Resources/"

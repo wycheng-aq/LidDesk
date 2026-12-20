@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "tool": "LidDesk",
+  "version": "early",
+  "model": "M2",
+  "macOS": "26.5.2",
+  "seconds": 43,
+  "power": "unknown",
+  "batteryDrop": null,
+  "checks": {
+    "input": "pass",
+    "display": "unknown",
+    "samples": "unknown",
+    "release": "unknown",
+    "lock": "unknown",
+    "brightness": "unknown"
+  }
+}

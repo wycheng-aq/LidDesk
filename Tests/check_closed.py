@@ -24,7 +24,7 @@ def verify():
           "No complete close and reopen cycle")
     check(verification["token"] == last["token"], "Trial does not match interaction record")
     check(30 <= verification["closedSeconds"] <= last["closedSeconds"], "Interaction outside trial")
-    check(last["finished"] - last["duration"] - 1 <= verification["at"] <= last["finished"],
+    check(last["finished"] - last["closedSeconds"] - 1 <= verification["at"] <= last["finished"],
           "Timestamp outside trial")
     check(last["lockConfirmed"] and last["device"]["login"] == 3, "Lock not confirmed")
     check(last["device"]["brightness"] > 0 and last["device"]["lid"] == 0, "Panel still dark or closed")

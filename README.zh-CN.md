@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/LidDesk.png" width="132" height="132" alt="合拢的笔记本上方露出太阳"></p>
 <h1 align="center">LidDesk</h1>
 <p align="center"><strong>合上 MacBook，Agent 还能点击吗？</strong></p>
-<p align="center">macOS 26 · Apple silicon · v0.8.0 · 实验版<br><a href="README.md">English</a> · 简体中文</p>
+<p align="center">macOS 26 · Apple silicon · v0.9.0 · 实验版<br><a href="README.md">English</a> · 简体中文</p>
 <p align="center"><a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk">项目仓库</a> · <a href="LICENSE">MIT</a> · <a href="CONTRIBUTING.md#zh">参与开发</a></p>
 
 **LidDesk 让桌面 Agent 在 MacBook 合盖后继续读屏和点击。** 在控制中心打开开关，合盖后背光调到零，桌面继续渲染。无需外接显示器、管理员密码或倒计时。
@@ -18,6 +18,12 @@
   </picture><br>
   <sub>LidDesk 状态窗口，使用模拟数据 · <a href="assets/zh-Hans-light.png">浅色</a> / <a href="assets/zh-Hans-dark.png">深色</a></sub>
 </p>
+
+## 独立测试器与结果卡
+
+只想测试当前使用的合盖工具？运行 `sh Check/build.sh` 再打开 `.build/LidDesk Check.app`。无需启动主程序。测试器不阻止休眠，不截屏，不操作键盘，不调亮度。使用私密数据已清除的测试桌面，按下方步骤做开盖和合盖对照。
+
+主程序和测试器都有「查看结果」。可导出 PNG、Markdown、JSON。独立测试器只报告观察结果，不会替另一款工具确认恢复。输入成功无法证明数字是怎样读到的，也不保证整晚可靠。真实设备上的失败记录同样欢迎。参见[兼容性记录](Compatibility/)。
 
 ## 在本机编译
 

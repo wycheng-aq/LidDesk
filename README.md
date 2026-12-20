@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/LidDesk.png" width="132" height="132" alt="A sunrise above a closed MacBook"></p>
 <h1 align="center">LidDesk</h1>
 <p align="center"><strong>Close the lid. Can your agent still click?</strong></p>
-<p align="center">macOS 26 · Apple silicon · v0.8.0 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center">macOS 26 · Apple silicon · v0.9.0 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
 <p align="center"><a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk">Repository</a> · <a href="LICENSE">MIT</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
 **LidDesk keeps the MacBook desktop available to screen-based agents with the lid closed.** Turn it on in Control Center. The backlight goes dark while the desktop keeps rendering. No external monitor, admin password or session timer.
@@ -18,6 +18,12 @@ Try it with an agent that can already use your Mac. After the lid has been close
   </picture><br>
   <sub>LidDesk status panel with simulated data · <a href="assets/en-light.png">Light</a> / <a href="assets/en-dark.png">Dark</a></sub>
 </p>
+
+## Test any setup
+
+Build just the observer with `sh Check/build.sh` and open `.build/LidDesk Check.app`. You can leave the main app closed and use a different sleep utility. The observer never prevents sleep, captures the screen, types, or changes brightness. Use a clean test desktop and follow the [open and closed trials](#verify).
+
+Choose **View Report** in either app to save a PNG, Markdown or JSON. A correct entry cannot prove how the number was read or guarantee an uninterrupted night. The observer leaves other tools’ cleanup ungraded. Add successes and failures to the [compatibility matrix](Compatibility/).
 
 ## Try it locally
 

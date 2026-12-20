@@ -1,5 +1,6 @@
 #import <Cocoa/Cocoa.h>
 #import "Link.h"
+#import "Cards.h"
 #import "../Control/Switch.h"
 #import "../Control/LiveState.h"
 #import "../Control/Commands.h"
@@ -107,13 +108,13 @@ static NSString *lastStatus(void) {
     NSString *summary =
         [NSString stringWithFormat:@"%@  ·  %@  ·  %@", timeString(when), LDMessage(last[@"message"]), status];
     if ([last[@"closed"] boolValue]) {
-        BOOL ok = [last[@"token"] isEqual:LDRead(@"verification.json")[@"token"]];
+        BOOL ok = LDVerifiedInput(last,LDRead(@"verification.json"));
         return [summary stringByAppendingFormat:LDText(@"\n合盖 %@ 秒  ·  %@"), last[@"closedSeconds"],
                                                 ok ? LDText(@"交互已验证") : LDText(@"交互未验证")];
     }
     NSDictionary *closed = LDRead(@"last-closed.json");
     if ([closed[@"closed"] boolValue]) {
-        BOOL verified = [closed[@"token"] isEqual:LDRead(@"verification.json")[@"token"]];
+        BOOL verified = LDVerifiedInput(closed,LDRead(@"verification.json"));
         return [summary
             stringByAppendingFormat:LDText(@"\n上次合盖 %@ 秒 · %@ · %@"), closed[@"closedSeconds"],
                                     verified ? LDText(@"交互已验证") : LDText(@"交互未验证"),
@@ -129,6 +130,7 @@ static NSString *lastStatus(void) {
     NSStatusItem *item;
     NSMenuItem *statusMenu, *stopMenu, *restoreMenu;
     NSWindow *panel, *testWindow;
+    LDCardWindow *card;
     NSTextField *headline, *subtitle, *screenValue, *powerValue, *heatValue, *lastValue, *stateBadge;
     NSTextField *codeLabel, *entry, *testInfo, *testStatus;
     NSButton *startButton, *verifyButton;
@@ -170,6 +172,8 @@ static NSString *lastStatus(void) {
     NSMenuItem *test = [item.menu addItemWithTitle:LDText(@"Agent 交互验证…")
                                             action:@selector(showTest:)
                                      keyEquivalent:@""];
+    [item.menu addItemWithTitle:LDT(@"查看结果…") action:@selector(showReport:) keyEquivalent:@""].target=self;
+    [item.menu addItemWithTitle:LDT(@"关于 LidDesk") action:@selector(about:) keyEquivalent:@""].target=self;
     stopMenu = [item.menu addItemWithTitle:LDText(@"结束会话") action:@selector(stop:) keyEquivalent:@""];
     restoreMenu = [item.menu addItemWithTitle:LDText(@"恢复中断的会话…")
                                        action:@selector(recover:)
@@ -423,20 +427,21 @@ static NSString *lastStatus(void) {
     restoreMenu.hidden = !LDSameBoot(LDRead(LDPending)) || link.busy;
 }
 - (void)buildPanel {
-    panel = makeWindow(456, 526, LD_APP_NAME);
-    NSView *v = [[NSView alloc] initWithFrame:NSMakeRect(0, 52, 456, 474)];
+    panel = makeWindow(456, 594, LD_APP_NAME);
+    LDCredits(panel.contentView,9);
+    NSView *v = [[NSView alloc] initWithFrame:NSMakeRect(0, 120, 456, 474)];
     [panel.contentView addSubview:v];
     NSBox *line = [NSBox new];
     line.boxType = NSBoxSeparator;
-    line.frame = NSMakeRect(25, 55, 406, 1);
+    line.frame = NSMakeRect(25, 79, 406, 1);
     [panel.contentView addSubview:line];
     tray = [NSButton checkboxWithTitle:LDText(@"显示菜单栏图标") target:self action:@selector(trayChanged:)];
-    tray.frame = NSMakeRect(25, 14, 158, 28);
+    tray.frame = NSMakeRect(25, 38, 158, 28);
     tray.state = [NSUserDefaults.standardUserDefaults boolForKey:@"showTray"] ? NSControlStateValueOn
                                                                               : NSControlStateValueOff;
     item.visible = tray.state == NSControlStateValueOn;
     [panel.contentView addSubview:tray];
-    appearancePicker = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(184, 13, 114, 28) pullsDown:NO];
+    appearancePicker = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(184, 37, 114, 28) pullsDown:NO];
     [appearancePicker addItemsWithTitles:appearanceTitles()];
     NSArray *symbols = @[@"circle.lefthalf.filled", @"sun.max", @"moon.fill"];
     for (NSInteger i = 0; i < appearancePicker.numberOfItems; i++) {
@@ -450,7 +455,7 @@ static NSString *lastStatus(void) {
     [panel.contentView addSubview:appearancePicker];
     [self syncAppearanceControls];
     NSButton *exitButton = button(panel.contentView, LDText(@"退出 LidDesk"), NSApp, @selector(terminate:),
-                                  NSMakeRect(305, 10, 131, 35));
+                                  NSMakeRect(305, 34, 131, 35));
     exitButton.controlSize = NSControlSizeRegular;
     NSString *iconPath = [NSBundle.mainBundle pathForResource:@"LidDesk" ofType:@"icns"];
     NSImage *logo = iconPath ? [[NSImage alloc] initWithContentsOfFile:iconPath] : nil;
@@ -486,7 +491,13 @@ static NSString *lastStatus(void) {
     detail(v, LDText(@"持续运行，直到手动关闭或触发保护"), NSMakeRect(142, 136, 291, 24));
     startButton = button(v, LDText(@"启动合盖会话"), self, @selector(toggle:), NSMakeRect(19, 71, 237, 44));
     button(v, LDText(@"交互验证…"), self, @selector(showTest:), NSMakeRect(270, 71, 167, 44));
+    LDButton(panel.contentView,LDT(@"查看结果…"),self,@selector(showReport:),NSMakeRect(19,85,418,32));
     lastValue = detail(v, @"", NSMakeRect(26, 4, 406, 58));
+}
+- (void)about:(id)sender { LDAbout(); }
+- (void)showReport:(id)sender {
+    if (!card) card=[LDCardWindow new];
+    [card present:LDReport(LDRead(@"last-closed.json"),LDRead(@"verification.json"))];
 }
 - (void)show:(id)sender {
     [self refresh];
@@ -619,6 +630,7 @@ static NSString *lastStatus(void) {
             [self prepareChallenge];
     }
     if ([state isEqual:@"ended"] || [state isEqual:@"waiting"]) {
+        if (lastClosed && card.window.visible) [card update:LDReport(LDRead(@"last-closed.json"),LDRead(@"verification.json"))];
         notice = LDMessage(e[@"warning"]);
         if (lastClosed && challengeToken && (code || !challenged)) {
             testStatus.stringValue = LDText(@"本次合盖验证未完成");

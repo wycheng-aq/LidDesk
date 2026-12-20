@@ -8,8 +8,10 @@ import sys
 root = Path(__file__).resolve().parents[1]
 host = Path(sys.argv[1]) if len(sys.argv) > 1 else root / '.build/LidDesk.app'
 targets = [host, host / 'Contents/PlugIns/LidControl.appex', host.with_name('LidDesk Switch.app')]
+if host.with_name('LidDesk Check.app').exists():
+    targets.append(host.with_name('LidDesk Check.app'))
 keys = {'On', 'Off', 'Enabled', '。'}
-for directory in ['Sources', 'Widget', 'Control']:
+for directory in ['Sources', 'Widget', 'Control', 'Check', 'Common']:
     for path in (root / directory).glob('*'):
         if path.suffix not in {'.swift', '.m', '.h'}:
             continue

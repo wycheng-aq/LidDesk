@@ -1,4 +1,5 @@
 #import "Session.h"
+#import "Report.h"
 #include <unistd.h>
 #include <sys/sysctl.h>
 #include <sys/stat.h>
@@ -88,7 +89,8 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     NSInteger dimRetries;
     BOOL asserted, override, dimmed, sawClose, sawReopen, normalReopen;
     NSMutableDictionary *journal;
-    NSDictionary *latest;
+    NSDictionary *latest, *closeSnapshot;
+    BOOL sampleGap, displayLost, powerChanged;
 }
 - (instancetype)initWithDevice:(LDDevice *)device token:(NSString *)t event:(LDEvent)event {
     if ((self = [super init])) {
@@ -210,6 +212,7 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
         if (!_closed) {
             _closed = YES;
             closeTime = now;
+            closeSnapshot = latest;
             journal[@"closed"] = @YES;
             if (!LDWrite(LDPending, journal)) {
                 [self stop:@"无法记录合盖"];
@@ -227,6 +230,8 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     }
     if (now >= deadline)
         problem = @"计时结束";
+    if (closeSnapshot && ![latest[@"ac"] isEqual:closeSnapshot[@"ac"]]) powerChanged = YES;
+    if (now - lastCheck > 3) sampleGap = YES;
     if (now - lastCheck > 6)
         problem = @"检测到睡眠或监控中断";
     lastCheck = now;
@@ -264,6 +269,7 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
             return;
         }
         if (!same || light < 0) {
+            displayLost = YES;
             _ready = NO;
             if (now - closeTime > 2.0)
                 [self stop:@"内屏不再渲染或无法读取亮度"];
@@ -321,6 +327,7 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
         confirmed = hw.login == LDLocked;
     }
     // A bounded wait avoids leaving a black display if loginwindow fails.
+    BOOL changedLight = dimmed;
     if (dimmed) {
         double original = [journal[@"level"] doubleValue];
         for (int i = 0; i < 3; i++) {
@@ -384,6 +391,17 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
         @"duration" : @(MAX(0, (int)(ended - started))),
         @"closedSeconds" : @(closeTime ? MAX(0, (int)(ended - closeTime)) : 0)
     } mutableCopy];
+    if (closeSnapshot) {
+        int a = [closeSnapshot[@"battery"] intValue], b = [latest[@"battery"] intValue];
+        out[@"facts"] = @{
+            @"model":LDModel(), @"macOS":LDSystemVersion(), @"version":LDVersion(),
+            @"drop":a>0 && a<=100 && b>0 && b<=100 ? @(a-b) : NSNull.null,
+            @"power":powerChanged ? @"mixed" : [closeSnapshot[@"ac"] boolValue] ? @"ac" : @"battery",
+            @"changedLight":@(changedLight), @"lightOK":@(!dimmed),
+            @"display":displayLost ? @"failed" : !dimmed && normalReopen && changedLight ? @"pass" : @"unknown",
+            @"samples":sampleGap ? @"failed" : normalReopen && ended-closeTime >= 1 ? @"pass" : @"unknown"
+        };
+    }
     if (latest)
         out[@"beforeRestore"] = latest;
     out[@"device"] = hw.snapshot;
