@@ -3,6 +3,28 @@
 #import "../Control/Switch.h"
 #import "../Control/LiveState.h"
 #import "../Control/Commands.h"
+// Localize at the presentation boundary. Keep worker messages and previous
+// journals stable so switching languages never changes session decisions.
+static NSString *LDText(NSString *key) {
+    return key.length ? NSLocalizedString(key, nil) : key;
+}
+
+static NSString *LDMessage(NSString *message) {
+    if (![message isKindOfClass:NSString.class] || !message.length)
+        return nil;
+    if ([message hasPrefix:@"系统拒绝合盖控制 (0x"]) {
+        NSScanner *scanner = [NSScanner scannerWithString:message];
+        unsigned code;
+        if ([scanner scanUpToString:@"0x" intoString:NULL] && [scanner scanHexInt:&code])
+            return [NSString stringWithFormat:LDText(@"系统拒绝合盖控制 (0x%08x)"), code];
+    }
+    NSMutableArray *parts = [NSMutableArray array];
+    for (NSString *part in [message componentsSeparatedByString:@"。"]) {
+        if (part.length) [parts addObject:LDText(part)];
+    }
+    return [parts componentsJoinedByString:LDText(@"。")];
+}
+
 static NSColor *accent(void) {
     return [NSColor
           colorWithName:@"LidDeskAccent"
@@ -53,30 +75,30 @@ static NSString *clockString(NSInteger seconds) {
 static NSString *timeString(NSDate *date) {
     return [NSDateFormatter localizedStringFromDate:date
                                           dateStyle:NSDateFormatterNoStyle
-                                          timeStyle:NSDateFormatterMediumStyle];
+                                          timeStyle:NSDateFormatterShortStyle];
 }
 static NSString *lastStatus(void) {
     NSDictionary *last = LDRead(LDLast);
     if (!last || ![last[@"finished"] isKindOfClass:NSNumber.class])
-        return @"等待首次会话";
+        return LDText(@"等待首次会话");
     NSDate *when = [NSDate dateWithTimeIntervalSince1970:[last[@"finished"] doubleValue]];
     NSString *status = [last[@"closed"] boolValue]
-                           ? ([last[@"lockConfirmed"] boolValue] ? @"已确认锁屏" : @"锁屏未确认")
-                           : @"未合盖";
+                           ? ([last[@"lockConfirmed"] boolValue] ? LDText(@"已确认锁屏") : LDText(@"锁屏未确认"))
+                           : LDText(@"未合盖");
     NSString *summary =
-        [NSString stringWithFormat:@"%@  ·  %@  ·  %@", timeString(when), last[@"message"], status];
+        [NSString stringWithFormat:@"%@  ·  %@  ·  %@", timeString(when), LDMessage(last[@"message"]), status];
     if ([last[@"closed"] boolValue]) {
         BOOL ok = [last[@"token"] isEqual:LDRead(@"verification.json")[@"token"]];
-        return [summary stringByAppendingFormat:@"\n合盖 %@ 秒  ·  %@", last[@"closedSeconds"],
-                                                ok ? @"交互已验证" : @"交互未验证"];
+        return [summary stringByAppendingFormat:LDText(@"\n合盖 %@ 秒  ·  %@"), last[@"closedSeconds"],
+                                                ok ? LDText(@"交互已验证") : LDText(@"交互未验证")];
     }
     NSDictionary *closed = LDRead(@"last-closed.json");
     if ([closed[@"closed"] boolValue]) {
         BOOL verified = [closed[@"token"] isEqual:LDRead(@"verification.json")[@"token"]];
         return [summary
-            stringByAppendingFormat:@"\n上次合盖 %@ 秒 · %@ · %@", closed[@"closedSeconds"],
-                                    verified ? @"交互已验证" : @"交互未验证",
-                                    [closed[@"lockConfirmed"] boolValue] ? @"已确认锁屏" : @"锁屏未确认"];
+            stringByAppendingFormat:LDText(@"\n上次合盖 %@ 秒 · %@ · %@"), closed[@"closedSeconds"],
+                                    verified ? LDText(@"交互已验证") : LDText(@"交互未验证"),
+                                    [closed[@"lockConfirmed"] boolValue] ? LDText(@"已确认锁屏") : LDText(@"锁屏未确认")];
     }
     return summary;
 }
@@ -116,22 +138,22 @@ static NSString *lastStatus(void) {
     item.button.image = [NSImage imageWithSystemSymbolName:@"sun.horizon"
                                   accessibilityDescription:@"LidDesk"];
     item.button.imagePosition = NSImageLeft;
-    item.button.toolTip = @"LidDesk · 内屏会话";
+    item.button.toolTip = LDText(@"LidDesk · 内屏会话");
     item.menu = [NSMenu new];
     item.menu.delegate = self;
     statusMenu = [item.menu addItemWithTitle:@"LidDesk" action:nil keyEquivalent:@""];
-    NSMenuItem *overview = [item.menu addItemWithTitle:@"打开 LidDesk…"
+    NSMenuItem *overview = [item.menu addItemWithTitle:LDText(@"打开 LidDesk…")
                                                 action:@selector(show:)
                                          keyEquivalent:@""];
-    NSMenuItem *test = [item.menu addItemWithTitle:@"Agent 交互验证…"
+    NSMenuItem *test = [item.menu addItemWithTitle:LDText(@"Agent 交互验证…")
                                             action:@selector(showTest:)
                                      keyEquivalent:@""];
-    stopMenu = [item.menu addItemWithTitle:@"结束会话" action:@selector(stop:) keyEquivalent:@""];
-    restoreMenu = [item.menu addItemWithTitle:@"恢复中断的会话…"
+    stopMenu = [item.menu addItemWithTitle:LDText(@"结束会话") action:@selector(stop:) keyEquivalent:@""];
+    restoreMenu = [item.menu addItemWithTitle:LDText(@"恢复中断的会话…")
                                        action:@selector(recover:)
                                 keyEquivalent:@""];
     [item.menu addItem:NSMenuItem.separatorItem];
-    [item.menu addItemWithTitle:@"退出 LidDesk" action:@selector(terminate:) keyEquivalent:@"q"];
+    [item.menu addItemWithTitle:LDText(@"退出 LidDesk") action:@selector(terminate:) keyEquivalent:@"q"];
     for (NSMenuItem *m in @[ overview, test, stopMenu, restoreMenu ])
         m.target = self;
     [self buildPanel];
@@ -362,22 +384,24 @@ static NSString *lastStatus(void) {
     line.boxType = NSBoxSeparator;
     line.frame = NSMakeRect(25, 55, 406, 1);
     [panel.contentView addSubview:line];
-    tray = [NSButton checkboxWithTitle:@"显示菜单栏图标" target:self action:@selector(trayChanged:)];
+    tray = [NSButton checkboxWithTitle:LDText(@"显示菜单栏图标") target:self action:@selector(trayChanged:)];
     tray.frame = NSMakeRect(25, 14, 242, 28);
     tray.state = [NSUserDefaults.standardUserDefaults boolForKey:@"showTray"] ? NSControlStateValueOn
                                                                               : NSControlStateValueOff;
     item.visible = tray.state == NSControlStateValueOn;
     [panel.contentView addSubview:tray];
-    NSButton *exitButton = button(panel.contentView, @"退出 LidDesk", NSApp, @selector(terminate:),
+    NSButton *exitButton = button(panel.contentView, LDText(@"退出 LidDesk"), NSApp, @selector(terminate:),
                                   NSMakeRect(302, 10, 134, 35));
     exitButton.controlSize = NSControlSizeRegular;
-    NSImageView *icon = [NSImageView imageViewWithImage:NSApp.applicationIconImage];
+    NSString *iconPath = [NSBundle.mainBundle pathForResource:@"LidDesk" ofType:@"icns"];
+    NSImage *logo = iconPath ? [[NSImage alloc] initWithContentsOfFile:iconPath] : nil;
+    NSImageView *icon = [NSImageView imageViewWithImage:logo ?: NSApp.applicationIconImage];
     icon.imageScaling = NSImageScaleProportionallyUpOrDown;
     icon.frame = NSMakeRect(17, 398, 58, 58);
     [v addSubview:icon];
     label(v, LD_APP_NAME, NSMakeRect(80, 416, 240, 34), 25, NSFontWeightBold);
-    detail(v, @"Agent 内屏会话", NSMakeRect(81, 395, 220, 21));
-    stateBadge = label(v, @"待机", NSMakeRect(290, 415, 137, 24), 15, NSFontWeightSemibold);
+    detail(v, LDText(@"Agent 内屏会话"), NSMakeRect(81, 395, 220, 21));
+    stateBadge = label(v, LDText(@"待机"), NSMakeRect(290, 415, 137, 24), 15, NSFontWeightSemibold);
     stateBadge.alignment = NSTextAlignmentRight;
     NSBox *box = [NSBox new];
     box.boxType = NSBoxCustom;
@@ -389,20 +413,21 @@ static NSString *lastStatus(void) {
     box.frame = NSMakeRect(24, 274, 408, 107);
     [v addSubview:box];
     NSView *inside = box.contentView;
-    NSArray *names = @[ @"内置显示器", @"电量", @"电池温度" ];
+    NSArray *names = @[ LDText(@"内置显示器"), LDText(@"电量"), LDText(@"电池温度") ];
     CGFloat xs[] = {16, 186, 307};
     for (int i = 0; i < 3; i++)
         detail(inside, names[i], NSMakeRect(xs[i], 65, 112, 20));
     screenValue = label(inside, @"—", NSMakeRect(16, 27, 167, 29), 19, NSFontWeightMedium);
     powerValue = label(inside, @"—", NSMakeRect(186, 27, 116, 29), 19, NSFontWeightMedium);
-    heatValue = label(inside, @"—", NSMakeRect(307, 27, 91, 29), 19, NSFontWeightMedium);
+    heatValue = label(inside, @"—", NSMakeRect(307, 27, 98, 29), 19, NSFontWeightMedium);
     headline = label(v, @"", NSMakeRect(25, 232, 406, 26), 17, NSFontWeightSemibold);
+    headline.allowsDefaultTighteningForTruncation = YES;
     subtitle = detail(v, @"", NSMakeRect(25, 173, 406, 56));
-    label(v, @"会话时长", NSMakeRect(25, 136, 111, 24), 14, NSFontWeightMedium);
-    detail(v, @"持续运行，直到手动关闭或触发保护", NSMakeRect(142, 136, 291, 24));
-    startButton = button(v, @"启动合盖会话", self, @selector(toggle:), NSMakeRect(19, 71, 237, 44));
-    button(v, @"交互验证…", self, @selector(showTest:), NSMakeRect(270, 71, 167, 44));
-    lastValue = detail(v, @"", NSMakeRect(26, 10, 406, 46));
+    label(v, LDText(@"会话时长"), NSMakeRect(25, 136, 111, 24), 14, NSFontWeightMedium);
+    detail(v, LDText(@"持续运行，直到手动关闭或触发保护"), NSMakeRect(142, 136, 291, 24));
+    startButton = button(v, LDText(@"启动合盖会话"), self, @selector(toggle:), NSMakeRect(19, 71, 237, 44));
+    button(v, LDText(@"交互验证…"), self, @selector(showTest:), NSMakeRect(270, 71, 167, 44));
+    lastValue = detail(v, @"", NSMakeRect(26, 4, 406, 58));
 }
 - (void)show:(id)sender {
     [self refresh];
@@ -412,54 +437,55 @@ static NSString *lastStatus(void) {
 }
 - (void)refresh {
     NSDictionary *s = device.snapshot;
-    NSString *problem = LDCheck(s, YES);
+    NSString *problem = LDMessage(LDCheck(s, YES));
     NSDictionary *saved = LDRead(LDPending);
     BOOL pending = saved && !LDStalePending(saved);
     NSString *state = event[@"state"];
     BOOL busy = link.busy;
     BOOL restoring = [state isEqual:@"restoring"];
     BOOL waiting = [state isEqual:@"waiting"];
-    NSString *remaining = waiting ? @"已暂停" : @"持续运行";
+    NSString *remaining = waiting ? LDText(@"已暂停") : LDText(@"持续运行");
     screenValue.stringValue = [s[@"active"] boolValue]
                                   ? [NSString stringWithFormat:@"%@ × %@", s[@"width"], s[@"height"]]
-                                  : @"不在线";
+                                  : LDText(@"不在线");
     powerValue.stringValue =
         [s[@"battery"] intValue] < 0
-            ? @"未知"
+            ? LDText(@"未知")
             : [NSString stringWithFormat:@"%@%%%@", s[@"battery"], [s[@"ac"] boolValue] ? @" · AC" : @""];
     double temp = [s[@"batteryC"] doubleValue];
     NSUInteger heat = [s[@"thermal"] unsignedIntegerValue];
-    heatValue.stringValue = temp > 0 ? [NSString stringWithFormat:@"%.1f°C", temp] : @"未知";
+    heatValue.stringValue = temp > 0 ? [NSString stringWithFormat:@"%.1f°C", temp] : LDText(@"未知");
     heatValue.textColor = (heat || temp >= 40) ? NSColor.systemOrangeColor : NSColor.labelColor;
     if (busy) {
-        stateBadge.stringValue = restoring ? @"正在恢复" : event ? remaining : @"正在启动";
-        headline.stringValue = event[@"message"] ?: @"正在检查内屏和电源状态";
+        stateBadge.stringValue = restoring ? LDText(@"正在恢复") : event ? remaining : LDText(@"正在启动");
+        headline.stringValue = LDMessage(event[@"message"]) ?: LDText(@"正在检查内屏和电源状态");
         subtitle.stringValue =
-            waiting ? @"锁屏期间不保活。解锁后请等到显示“可合盖”再合盖。"
-                    : @"合盖时账户保持解锁。开盖会锁屏，手动解锁后自动恢复。请勿放入包中。";
-        startButton.title = waiting ? @"取消自动恢复" : @"结束会话";
+            waiting ? LDText(@"锁屏期间不保活。解锁后请等到显示“可合盖”再合盖。")
+                    : LDText(@"合盖时账户保持解锁。开盖会锁屏，手动解锁后自动恢复。请勿放入包中。");
+        startButton.title = waiting ? LDText(@"取消自动恢复") : LDText(@"结束会话");
         startButton.bezelColor = NSColor.systemRedColor;
         startButton.enabled = !restoring;
     } else {
-        stateBadge.stringValue = pending ? @"待恢复" : problem ? @"不可启动" : @"待机";
-        headline.stringValue = pending ? @"上次会话需要检查" : problem ?: @"可多次合盖，保留当前桌面";
+        stateBadge.stringValue = pending ? LDText(@"待恢复") : problem ? LDText(@"不可启动") : LDText(@"待机");
+        headline.stringValue = pending ? LDText(@"上次会话需要检查") : problem ?: LDText(@"可多次合盖，保留当前桌面");
         subtitle.stringValue =
-            pending ? @"请先退出其他合盖工具，再尝试恢复。若屏幕太暗请按调亮键；无法恢复时请重新启动 Mac。"
-                    : @"仅限通风桌面，勿放入包中。合盖时账户保持解锁。开盖会请求锁屏，"
-                      @"手动解锁后自动恢复。";
-        startButton.title = pending ? @"检查恢复…" : @"启动合盖会话";
+            pending ? LDText(@"请先退出其他合盖工具，再尝试恢复。若屏幕太暗请按调亮键；无法恢复时请重新启动 Mac。")
+                    : LDText(@"仅限通风桌面，勿放入包中。合盖时账户保持解锁。开盖会请求锁屏，手动解锁后自动恢复。");
+        startButton.title = pending ? LDText(@"检查恢复…") : LDText(@"启动合盖会话");
         startButton.bezelColor = accent();
         startButton.enabled = pending || !problem;
     }
     stateBadge.textColor = !busy && (pending || problem) ? NSColor.systemOrangeColor : accent();
     lastValue.stringValue =
         notice.length ? notice
-                      : (busy ? @"电量 ≤ 30%、电池温度 ≥ 40°C 或系统热压力升高时停止。" : lastStatus());
+                      : (busy ? LDText(@"电量 ≤ 30%、电池温度 ≥ 40°C 或系统热压力升高时停止。") : lastStatus());
+    lastValue.toolTip = lastValue.stringValue;
+    headline.toolTip = headline.stringValue;
     lastValue.textColor = notice.length ? NSColor.systemOrangeColor : NSColor.secondaryLabelColor;
     statusMenu.title = [@"LidDesk  ·  " stringByAppendingString:stateBadge.stringValue];
     item.button.title = @"";
-    item.button.image = [NSImage imageWithSystemSymbolName:publishedActive ? @"sun.horizon.fill" : @"sun.horizon"
-                                  accessibilityDescription:@"LidDesk"];
+    NSString *symbol = publishedActive ? @"sun.horizon.fill" : @"sun.horizon";
+    item.button.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:@"LidDesk"];
     item.button.contentTintColor = publishedActive ? NSColor.systemOrangeColor : nil;
     item.button.toolTip =
         [NSString stringWithFormat:@"LidDesk · %@ · %@", stateBadge.stringValue, headline.stringValue];
@@ -487,15 +513,15 @@ static NSString *lastStatus(void) {
     if (link.busy)
         return;
     if (!LDValidRecord(LDRead(LDPending))) {
-        notice = @"恢复记录无法读取，请先重新启动 Mac 并检查内屏亮度。";
+        notice = LDText(@"恢复记录无法读取，请先重新启动 Mac 并检查内屏亮度。");
         [self refresh];
         return;
     }
     NSAlert *a = [NSAlert new];
-    a.messageText = @"恢复中断的内屏会话？";
-    a.informativeText = @"将尝试锁屏、恢复保存的亮度并撤销合盖控制。请确保没有其他合盖工具正在运行。";
-    [a addButtonWithTitle:@"取消"];
-    [a addButtonWithTitle:@"恢复"];
+    a.messageText = LDText(@"恢复中断的内屏会话？");
+    a.informativeText = LDText(@"将尝试锁屏、恢复保存的亮度并撤销合盖控制。请确保没有其他合盖工具正在运行。");
+    [a addButtonWithTitle:LDText(@"取消")];
+    [a addButtonWithTitle:LDText(@"恢复")];
     if ([a runModal] == NSAlertSecondButtonReturn) {
         event = nil;
         [link restorePending];
@@ -511,7 +537,8 @@ static NSString *lastStatus(void) {
     NSString *state = e[@"state"];
 #ifndef LD_TEST
     // Keep the control on during cleanup until the worker reports its final result.
-    BOOL active = [state isEqual:@"waiting"] || [state isEqual:@"armed"] || [state isEqual:@"closed"] || [state isEqual:@"closing"] ||
+    BOOL active = [state isEqual:@"waiting"] || [state isEqual:@"armed"] ||
+                  [state isEqual:@"closed"] || [state isEqual:@"closing"] ||
                   (publishedActive && [state isEqual:@"restoring"]);
     if (active || publishedActive) {
         LDControlPublish(active);
@@ -526,16 +553,16 @@ static NSString *lastStatus(void) {
         [self syncAfterWake:nil];
     }
     if ([state isEqual:@"refused"])
-        notice = e[@"message"];
+        notice = LDMessage(e[@"message"]);
     if ([state isEqual:@"closed"] && [e[@"ready"] boolValue]) {
         lastClosed = YES;
         if (!challenged && testWindow.visible)
             [self prepareChallenge];
     }
     if ([state isEqual:@"ended"] || [state isEqual:@"waiting"]) {
-        notice = e[@"warning"];
+        notice = LDMessage(e[@"warning"]);
         if (lastClosed && challengeToken && (code || !challenged)) {
-            testStatus.stringValue = @"本次合盖验证未完成";
+            testStatus.stringValue = LDText(@"本次合盖验证未完成");
             code = nil;
             codeLabel.stringValue = @"—";
             verifyButton.enabled = NO;
@@ -565,7 +592,7 @@ static NSString *lastStatus(void) {
     return NSTerminateLater;
 }
 - (void)buildTest {
-    testWindow = makeWindow(420, 270, [LD_APP_NAME stringByAppendingString:@" · Agent 验证"]);
+    testWindow = makeWindow(420, 270, [LD_APP_NAME stringByAppendingString:LDText(@" · Agent 验证")]);
     NSView *v = testWindow.contentView;
     testInfo = detail(v, @"", NSMakeRect(25, 210, 370, 42));
     codeLabel = label(v, @"", NSMakeRect(23, 137, 370, 62), 42, NSFontWeightBold);
@@ -574,10 +601,10 @@ static NSString *lastStatus(void) {
     codeLabel.alignment = NSTextAlignmentCenter;
     entry = [[NSTextField alloc] initWithFrame:NSMakeRect(26, 81, 220, 38)];
     entry.font = [NSFont monospacedDigitSystemFontOfSize:20 weight:NSFontWeightMedium];
-    entry.placeholderString = @"输入六位数字";
+    entry.placeholderString = LDText(@"输入六位数字");
     entry.alignment = NSTextAlignmentCenter;
     [v addSubview:entry];
-    verifyButton = button(v, @"验证", self, @selector(verify:), NSMakeRect(254, 77, 144, 45));
+    verifyButton = button(v, LDText(@"验证"), self, @selector(verify:), NSMakeRect(254, 77, 144, 45));
     verifyButton.bezelColor = accent();
     testStatus = detail(v, @"", NSMakeRect(25, 13, 370, 49));
 }
@@ -587,9 +614,9 @@ static NSString *lastStatus(void) {
     codeLabel.stringValue = code;
     entry.stringValue = @"";
     verifyButton.enabled = YES;
-    testInfo.stringValue = closed ? @"合盖验证 · 读取新数字，输入并点击「验证」。"
-                                  : @"开盖验证 · 合盖满 30 秒后会生成新的六位数字。";
-    testStatus.stringValue = closed ? @"正在等待合盖状态下的交互。" : @"开盖通过只证明当前桌面可以操作。";
+    testInfo.stringValue = closed ? LDText(@"合盖验证 · 读取新数字，输入并点击「验证」。")
+                                  : LDText(@"开盖验证 · 合盖满 30 秒后会生成新的六位数字。");
+    testStatus.stringValue = closed ? LDText(@"正在等待合盖状态下的交互。") : LDText(@"开盖通过只证明当前桌面可以操作。");
 }
 - (void)prepareChallenge {
     if (link.busy && LDChallengeReady(event, link.token, device.snapshot, LDTime())) {
@@ -604,8 +631,8 @@ static NSString *lastStatus(void) {
     entry.stringValue = @"";
     NSInteger wait = MAX(0, 30 - [event[@"closedSeconds"] integerValue]);
     codeLabel.stringValue = clockString(wait);
-    testInfo.stringValue = @"合盖验证 · 等待内屏持续在线 30 秒。";
-    testStatus.stringValue = @"倒计时结束后再读取新的六位数字。";
+    testInfo.stringValue = LDText(@"合盖验证 · 等待内屏持续在线 30 秒。");
+    testStatus.stringValue = LDText(@"倒计时结束后再读取新的六位数字。");
 }
 - (void)showTest:(id)sender {
     if (!testWindow)
@@ -625,26 +652,26 @@ static NSString *lastStatus(void) {
         return;
     if (![entry.stringValue isEqual:code]) {
         [self resetChallenge:challengeToken != nil];
-        testStatus.stringValue = @"数字未匹配，已刷新。";
+        testStatus.stringValue = LDText(@"数字未匹配，已刷新。");
         return;
     }
     NSDictionary *s = device.snapshot;
     BOOL closed = challenged && [challengeToken isEqual:link.token] && link.busy &&
                   LDChallengeReady(event, challengeToken, s, LDTime());
     if (!closed && (challengeToken || ![s[@"lid"] isEqual:@0])) {
-        testStatus.stringValue = @"内屏或盖子状态已变化，未记录合盖通过。";
+        testStatus.stringValue = LDText(@"内屏或盖子状态已变化，未记录合盖通过。");
         return;
     }
     NSDate *now = NSDate.date;
     testStatus.stringValue =
-        [NSString stringWithFormat:@"%@验证通过 · %@", closed ? @"合盖" : @"开盖", timeString(now)];
+        [NSString stringWithFormat:LDText(@"%@验证通过 · %@"), closed ? LDText(@"合盖") : LDText(@"开盖"), timeString(now)];
     if (closed && !LDWrite(@"verification.json", @{
             @"token" : challengeToken,
             @"at" : @((long long)now.timeIntervalSince1970),
             @"closedSeconds" : event[@"closedSeconds"] ?: @0,
             @"screen" : s[@"screen"]
         }))
-        testStatus.stringValue = @"合盖验证通过，但记录写入失败。";
+        testStatus.stringValue = LDText(@"合盖验证通过，但记录写入失败。");
     entry.stringValue = @"";
     code = nil;
     verifyButton.enabled = NO;

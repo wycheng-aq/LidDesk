@@ -29,7 +29,7 @@ BOOL LDSameBoot(NSDictionary *record);
 #ifdef LD_TEST
 LDDevice *LDTestDevice(void);
 #define LDMakeDevice() LDTestDevice()
-#define LD_APP_NAME @"LidDesk Lab · 模拟"
+#define LD_APP_NAME NSLocalizedString(@"LidDesk Lab · 模拟", nil)
 #else
 #define LDMakeDevice() [LDDevice new]
 #define LD_APP_NAME @"LidDesk"

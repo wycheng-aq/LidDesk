@@ -11,12 +11,15 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>LidDeskLab</string>
 <key>CFBundleName</key><string>LidDeskLab</string>
 <key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST
 clang -Wall -Wextra -Werror -Wno-unused-parameter -fobjc-arc -DLD_TEST -ISources \
     -framework Cocoa -framework IOKit -framework CoreGraphics \
     Sources/*.m Tests/Scenario.m -o "$app/Contents/MacOS/LidDeskLab"
+mkdir -p "$app/Contents/Resources"
+cp -R Resources/*.lproj "$app/Contents/Resources/"
 codesign --force --sign - "$app"
 echo '{"lid":0}' > .build/lab-data/input.json
 open --env LD_TEST_TMP="$PWD/.build/lab-data" "$app"

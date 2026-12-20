@@ -76,7 +76,7 @@
 - (void)fail:(NSString *)text {
     done = YES;
     [retry invalidate];
-    NSLog(@"LidDesk Switch: %@", text);
+    NSLog(@"LidDesk Switch: %@", NSLocalizedString(text, nil));
     [NSApp terminate:nil];
 }
 @end

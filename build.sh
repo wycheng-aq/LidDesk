@@ -1,6 +1,13 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
+copy_localizations() {
+    mkdir -p "$1/Contents/Resources"
+    for locale in Resources/*.lproj; do
+        plutil -lint -s "$locale/Localizable.strings"
+        cp -R "$locale" "$1/Contents/Resources/"
+    done
+}
 app=.build/LidDesk.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" .build/LidDesk.iconset
 cat > "$app/Contents/Info.plist" <<'PLIST'
@@ -10,8 +17,9 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>LidDesk</string>
 <key>CFBundleName</key><string>LidDesk</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.6.1</string>
-<key>CFBundleVersion</key><string>10</string>
+<key>CFBundleShortVersionString</key><string>0.7.0</string>
+<key>CFBundleVersion</key><string>11</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleIconFile</key><string>LidDesk</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
@@ -32,8 +40,8 @@ cat > "$widget/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>LidControl</string>
 <key>CFBundleDisplayName</key><string>LidDesk</string>
 <key>CFBundlePackageType</key><string>XPC!</string>
-<key>CFBundleShortVersionString</key><string>0.6.1</string>
-<key>CFBundleVersion</key><string>10</string>
+<key>CFBundleShortVersionString</key><string>0.7.0</string>
+<key>CFBundleVersion</key><string>11</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
@@ -46,6 +54,7 @@ swiftc -parse-as-library -module-name LidControl -application-extension -target 
     -Xlinker -e -Xlinker _NSExtensionMain -o .build/Widget.bin
 mv .build/Widget.bin "$widget/Contents/MacOS/LidControl"
 python3 Widget/metadata.py "$widget"
+copy_localizations "$widget"
 codesign --force --sign - --entitlements Widget/Control.entitlements "$widget"
 
 for file in Sources/*.m; do
@@ -56,6 +65,7 @@ swiftc -warnings-as-errors -target arm64-apple-macosx26.0 -parse-as-library Cont
     -framework Cocoa -framework IOKit -framework CoreGraphics \
     .build/App.o .build/Link.o .build/Device.o .build/Session.o .build/main.o -o .build/LidDesk.bin
 mv .build/LidDesk.bin "$app/Contents/MacOS/LidDesk"
+copy_localizations "$app"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 
@@ -69,8 +79,9 @@ cat > "$control/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>LidDesk Switch</string>
 <key>CFBundleDisplayName</key><string>LidDesk Switch</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.6.1</string>
-<key>CFBundleVersion</key><string>10</string>
+<key>CFBundleShortVersionString</key><string>0.7.0</string>
+<key>CFBundleVersion</key><string>11</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleIconFile</key><string>Switch</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>NSHighResolutionCapable</key><true/>
@@ -83,5 +94,6 @@ fi
 clang -Wall -Wextra -Werror -Wno-unused-parameter -fobjc-arc -O2 -arch arm64 -mmacosx-version-min=26.0 \
     -framework Cocoa Control/Switch.m -o .build/Switch.bin
 mv .build/Switch.bin "$control/Contents/MacOS/LidDeskSwitch"
+copy_localizations "$control"
 codesign --force --sign - "$control"
 codesign --verify --strict "$control"

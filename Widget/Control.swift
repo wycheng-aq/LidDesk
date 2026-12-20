@@ -9,7 +9,7 @@ private let hostID = "io.github.wycheng-aq.LidDesk"
 
 private enum ControlError: LocalizedError {
     case unavailable
-    var errorDescription: String? { "请打开 LidDesk 检查会话状态。" }
+    var errorDescription: String? { String(localized: "请打开 LidDesk 检查会话状态。") }
 }
 
 struct ChangeLidDesk: SetValueIntent {
@@ -75,7 +75,11 @@ struct LidDeskControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "io.github.wycheng-aq.LidDesk.session", provider: LidDeskValue()) { active in
             ControlWidgetToggle("LidDesk", isOn: active, action: ChangeLidDesk()) { enabled in
-                Label(enabled ? "On" : "Off", systemImage: enabled ? "sun.horizon.fill" : "sun.horizon")
+                Label {
+                    Text(enabled ? LocalizedStringKey("On") : LocalizedStringKey("Off"))
+                } icon: {
+                    Image(systemName: enabled ? "sun.horizon.fill" : "sun.horizon")
+                }
             }
             .tint(.orange)
         }

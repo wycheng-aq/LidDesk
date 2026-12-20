@@ -8,6 +8,11 @@
 > [!WARNING]
 > **屏幕变暗后，桌面可能依然处于解锁状态。** 只在可信、通风、有人照看的桌面使用。不要放在包里运行。开盖后程序会请求锁屏，可能延迟或失败，请亲自确认锁屏和亮度恢复。移动电脑前先关闭保活。
 
+<details>
+<summary>查看模拟设备上的状态窗口</summary>
+<p align="center"><img src="assets/zh-Hans-active.png" width="420" alt="查看模拟设备上的状态窗口"></p>
+</details>
+
 ## 在本机编译
 
 适用于搭载 Apple 芯片、运行 macOS 26 的 MacBook，仅支持单内屏。先保存工作，退出其他防休眠工具，断开外接及虚拟显示器，调亮内屏。
@@ -23,6 +28,10 @@ python3 Tests/validate_bundle.py
 ```
 
 最后一条命令只读取状态。先确认 `"preflight":"ok"` 且 `"pending":false`，然后把 `.build/LidDesk.app` 复制到 `~/Applications` 并打开。**打开应用后会自动检查并尝试开启保活。** 兼容旧入口的 LidDesk Switch 可选装。
+
+## 界面语言
+
+支持简体中文和英文，默认跟随 macOS。可在「系统设置 → 通用 → 语言与地区 → 应用程序」中为 LidDesk 单独指定语言。先结束会话，退出后重新打开即可。控制中心使用系统语言。诊断 JSON 保留原始消息，切换语言不改变记录。
 
 ## 日常使用
 
