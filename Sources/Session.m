@@ -1,0 +1,411 @@
+#import "Session.h"
+#include <unistd.h>
+#include <sys/sysctl.h>
+#include <sys/stat.h>
+NSString *const LDPending = @"pending.json";
+NSString *const LDLast = @"last.json";
+
+static NSString *checkHardware(NSDictionary *s, BOOL starting, BOOL allowLock) {
+    if (![s[@"os"] isEqual:@26])
+        return @"当前实验仅支持 macOS 26";
+    if (![s[@"interfaces"] boolValue])
+        return @"亮度或锁屏接口不可用";
+    if (![s[@"sleepDisabled"] isEqual:@0])
+        return @"系统睡眠已被禁用或状态未知";
+    if (![s[@"lid"] isEqual:@0] && ![s[@"lid"] isEqual:@1])
+        return @"无法读取盖子状态";
+    if (starting && [s[@"lid"] boolValue])
+        return @"请先开盖";
+    if (![s[@"login"] isEqual:@(LDUnlocked)] &&
+        !(allowLock && ([s[@"login"] isEqual:@(LDLocked)] || [s[@"login"] isEqual:@(LDShielded)])))
+        return @"会话已锁定或不可用";
+    if (![s[@"thermal"] isEqual:@(NSProcessInfoThermalStateNominal)])
+        return @"热压力升高或未知";
+    if ([s[@"battery"] intValue] <= 30 || [s[@"battery"] intValue] > 100)
+        return @"电量不高于 30% 或未知";
+    if ([s[@"batteryC"] doubleValue] <= 0 || [s[@"batteryC"] doubleValue] >= 40)
+        return @"电池温度达到 40°C 或读数异常";
+    if ([s[@"online"] intValue] > 1)
+        return @"请断开额外显示器和虚拟屏";
+    if (starting && (![s[@"online"] isEqual:@1] || ![s[@"active"] boolValue] || ![s[@"screen"] intValue]))
+        return @"没有可用的内屏";
+    if (starting && ([s[@"brightness"] doubleValue] <= 0 || [s[@"brightness"] doubleValue] > 1))
+        return @"请先调亮内屏，或检查亮度读取";
+    return nil;
+}
+
+NSString *LDCheck(NSDictionary *s, BOOL starting) { return checkHardware(s, starting, NO); }
+
+NSString *LDCheckResume(NSDictionary *s, NSNumber *panel) {
+    if (!panel.unsignedIntValue || ([s[@"screen"] unsignedIntValue] && ![panel isEqual:s[@"screen"]]))
+        return @"内屏已变化";
+    return checkHardware(s, NO, YES);
+}
+
+BOOL LDValidRecord(NSDictionary *r) {
+    if (![r[@"token"] isKindOfClass:NSString.class] || ![[NSUUID alloc] initWithUUIDString:r[@"token"]] ||
+        ![r[@"boot"] isKindOfClass:NSString.class] || ![[NSUUID alloc] initWithUUIDString:r[@"boot"]])
+        return NO;
+    for (NSString *k in @[ @"screen", @"level", @"override", @"dimmed", @"closed" ])
+        if (![r[k] isKindOfClass:NSNumber.class])
+            return NO;
+    return [r[@"screen"] unsignedIntValue] > 0 && [r[@"level"] doubleValue] > 0 &&
+           [r[@"level"] doubleValue] <= 1;
+}
+
+// A malformed journal must never supply a device ID or a level to a setter.
+// Allow it to be quarantined only if the boot is demonstrably newer than the file.
+BOOL LDStalePending(NSDictionary *record) {
+    if (!record || !LDBootID().length)
+        return NO;
+    if (LDValidRecord(record))
+        return !LDSameBoot(record);
+    struct timeval boot = {0};
+    size_t n = sizeof boot;
+    struct stat st;
+    NSString *p = [LDDataFolder() stringByAppendingPathComponent:LDPending];
+    return !sysctlbyname("kern.boottime", &boot, &n, NULL, 0) && !lstat(p.fileSystemRepresentation, &st) &&
+           S_ISREG(st.st_mode) && st.st_mtimespec.tv_sec < boot.tv_sec;
+}
+
+BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, double now) {
+    double age = now - [event[@"sampleTime"] doubleValue];
+    return token.length && [event[@"token"] isEqual:token] && [event[@"state"] isEqual:@"closed"] &&
+           [event[@"ready"] boolValue] && [event[@"closedSeconds"] integerValue] >= 30 &&
+           ([event[@"remaining"] integerValue] > 0 || [event[@"remaining"] integerValue] == LDContinuous) && age >= 0 && age < 2 && [s[@"lid"] isEqual:@1] &&
+           [s[@"active"] boolValue] && [s[@"online"] isEqual:@1] &&
+           [s[@"screen"] isEqual:event[@"device"][@"screen"]] && [s[@"screen"] intValue] > 0 &&
+           s[@"brightness"] && [s[@"brightness"] doubleValue] >= 0 &&
+           [s[@"brightness"] doubleValue] <= 0.005 && !LDCheck(s, NO);
+}
+
+@implementation LDSession {
+    LDDevice *hw;
+    NSString *token;
+    LDEvent emit;
+    double started, deadline, closeTime, lastEvent, lastCheck, lastDim, sampleAt, sample;
+    unsigned panel;
+    NSInteger dimRetries;
+    BOOL asserted, override, dimmed, sawClose, sawReopen, normalReopen;
+    NSMutableDictionary *journal;
+    NSDictionary *latest;
+}
+- (instancetype)initWithDevice:(LDDevice *)device token:(NSString *)t event:(LDEvent)event {
+    if ((self = [super init])) {
+        hw = device;
+        token = t;
+        emit = [event copy];
+    }
+    return self;
+}
+- (void)send:(NSString *)state message:(NSString *)message now:(double)now {
+    lastEvent = now;
+    NSMutableDictionary *out = [@{
+        @"state" : state,
+        @"message" : message,
+        @"token" : token,
+        @"sampleTime" : @(now),
+        @"remaining" : @(isinf(deadline) ? LDContinuous : MAX(0, (int)ceil(deadline - now))),
+        @"closed" : @(_closed),
+        @"ready" : @(_ready),
+        @"closedSeconds" : @(closeTime ? MAX(0, (int)(now - closeTime)) : 0)
+    } mutableCopy];
+    if (latest)
+        out[@"device"] = latest;
+    if (emit)
+        emit(out);
+}
+- (BOOL)refuse:(NSString *)message {
+    _result = @{@"state" : @"refused", @"message" : message, @"token" : token};
+    if (emit)
+        emit(_result);
+    return NO;
+}
+- (BOOL)begin:(int)seconds now:(double)now {
+    return [self begin:seconds now:now until:now + seconds];
+}
+- (BOOL)begin:(int)seconds now:(double)now until:(double)limit {
+    if (_running || _result)
+        return NO;
+    if (seconds == LDContinuous)
+        limit = INFINITY;
+    else if (seconds < 1 || seconds > 1800 || !isfinite(limit) || limit <= now)
+        return [self refuse:@"计时超出范围"];
+    NSDictionary *old = LDRead(LDPending);
+    if (old) {
+        if (!LDStalePending(old))
+            return [self refuse:@"存在未恢复的会话，请先检查恢复记录"];
+        NSString *from = [LDDataFolder() stringByAppendingPathComponent:LDPending];
+        NSString *to = [LDDataFolder() stringByAppendingPathComponent:@"previous-boot.json"];
+        if (rename(from.fileSystemRepresentation, to.fileSystemRepresentation))
+            return [self refuse:@"无法归档上次启动的记录"];
+    }
+    latest = hw.snapshot;
+    NSString *error = LDCheck(latest, YES);
+    if (error)
+        return [self refuse:error];
+    started = lastCheck = sampleAt = now;
+    deadline = seconds == LDContinuous ? INFINITY : MIN(now + seconds, limit);
+    panel = [latest[@"screen"] unsignedIntValue];
+    sample = [latest[@"brightness"] doubleValue];
+    journal = [@{
+        @"token" : token,
+        @"boot" : LDBootID(),
+        @"screen" : @(panel),
+        @"level" : @(sample),
+        @"override" : @YES,
+        @"dimmed" : @NO,
+        @"closed" : @NO
+    } mutableCopy];
+    if (!LDValidRecord(journal))
+        return [self refuse:@"无法验证本次系统启动信息"];
+    __weak LDSession *weakSelf = self;
+    if (![hw listen:^(BOOL closed) {
+            LDSession *owner = weakSelf;
+            if (!owner)
+                return;
+            if (closed)
+                owner->sawClose = YES;
+            else if (owner->sawClose || owner->_closed)
+                owner->sawReopen = YES;
+        }])
+        return [self refuse:@"无法订阅合盖通知"];
+    if (![hw beginAssertions]) {
+        [hw stopListening];
+        return [self refuse:@"防空闲请求失败"];
+    }
+    asserted = YES;
+    if (!LDWrite(LDPending, journal)) {
+        [hw endAssertions];
+        [hw stopListening];
+        return [self refuse:@"无法写入恢复记录"];
+    }
+    // Close the gap between preflight and the shared kernel write.
+    NSDictionary *check = hw.snapshot;
+    error = LDCheck(check, YES);
+    if (error || [check[@"screen"] unsignedIntValue] != panel || sawClose || LDTime() >= deadline) {
+        LDRemove(LDPending);
+        [hw endAssertions];
+        [hw stopListening];
+        return [self refuse:error ?: @"启动过程中设备状态发生变化"];
+    }
+    int rc = [hw setLidOverride:YES];
+    if (rc) {
+        LDRemove(LDPending);
+        [hw endAssertions];
+        [hw stopListening];
+        return [self refuse:[NSString stringWithFormat:@"系统拒绝合盖控制 (0x%08x)", rc]];
+    }
+    override = YES;
+    _running = YES;
+    [self send:@"armed" message:@"可合盖 · 仅限通风桌面" now:now];
+    return YES;
+}
+- (void)tick:(double)now {
+    if (!_running)
+        return;
+    latest = hw.snapshot;
+    NSInteger lid = [latest[@"lid"] integerValue];
+    if (lid == 1 || sawClose) {
+        if (!_closed) {
+            _closed = YES;
+            closeTime = now;
+            journal[@"closed"] = @YES;
+            if (!LDWrite(LDPending, journal)) {
+                [self stop:@"无法记录合盖"];
+                return;
+            }
+        }
+    }
+    NSString *problem = LDCheck(latest, NO);
+    if (isinf(deadline) && !_closed && lid == 0 && !LDCheckResume(latest, @(panel)) &&
+        ([latest[@"login"] isEqual:@(LDLocked)] || [latest[@"login"] isEqual:@(LDShielded)]))
+        problem = @"锁屏暂停";
+    if (!problem && _closed && (lid == 0 || sawReopen)) {
+        normalReopen = YES;
+        problem = @"已开盖";
+    }
+    if (now >= deadline)
+        problem = @"计时结束";
+    if (now - lastCheck > 6)
+        problem = @"检测到睡眠或监控中断";
+    lastCheck = now;
+    if (problem) {
+        [self stop:problem];
+        return;
+    }
+    BOOL same = [latest[@"screen"] unsignedIntValue] == panel && [latest[@"active"] boolValue];
+    double light = [latest[@"brightness"] doubleValue];
+    if (!_closed) {
+        if (!same || light <= 0) {
+            [self stop:@"内屏连接或亮度已变化"];
+            return;
+        }
+        // A sample held back by an interval avoids the ambient light drop while closing.
+        if (now - sampleAt >= 2 && light > 0) {
+            journal[@"level"] = @(sample);
+            sample = light;
+            sampleAt = now;
+        }
+    } else {
+        if (!dimmed) {
+            journal[@"dimmed"] = @YES;
+            if (!LDWrite(LDPending, journal)) {
+                [self stop:@"无法记录内屏亮度"];
+                return;
+            }
+            dimmed = YES;
+            if (![hw setBrightness:0 display:panel]) {
+                [self stop:@"调暗内屏失败"];
+                return;
+            }
+            lastDim = now;
+            [self send:@"closing" message:@"已合盖，正在确认内屏" now:now];
+            return;
+        }
+        if (!same || light < 0) {
+            _ready = NO;
+            if (now - closeTime > 2.0)
+                [self stop:@"内屏不再渲染或无法读取亮度"];
+            return;
+        }
+        if (light > 0.005) {
+            _ready = NO;
+            if (now - lastDim >= 0.5) {
+                if (++dimRetries > 3 || ![hw setBrightness:0 display:panel]) {
+                    [self stop:@"内屏无法保持黑屏"];
+                    return;
+                }
+                lastDim = now;
+            }
+            return;
+        }
+        if (!_ready && now - closeTime >= 0.5) {
+            _ready = YES;
+            [self send:@"closed" message:@"合盖 · 内屏在线" now:now];
+            return;
+        }
+    }
+    if (now - lastEvent >= 1)
+        [self send:_ready    ? @"closed"
+                   : _closed ? @"closing"
+                             : @"armed"
+            message:_ready    ? @"合盖 · 内屏在线"
+                    : _closed ? @"正在确认内屏"
+                              : @"可合盖 · 仅限通风桌面"
+                now:now];
+}
+- (void)stop:(NSString *)reason {
+    if (!_running)
+        return;
+    _running = NO;
+    _ready = NO;
+    _closed = _closed || sawClose || hw.lid == 1;
+    [hw stopListening];
+    double ended = LDTime();
+    [self send:@"restoring" message:@"正在恢复" now:ended];
+    BOOL confirmed = NO;
+    if (_closed) {
+        journal[@"closed"] = @YES;
+        LDWrite(LDPending, journal);
+        if (hw.login != LDLocked)
+            [hw lockScreen];
+        double until = LDTime() + 2.5;
+        // Ambient brightness can jump as the lid reopens. Keep the panel dark
+        // during the bounded loginwindow transition, without covering the desktop.
+        while (hw.login != LDLocked && LDTime() < until) {
+            if (dimmed && [hw brightness:panel] > 0.005)
+                [hw setBrightness:0 display:panel];
+            usleep(50000);
+        }
+        confirmed = hw.login == LDLocked;
+    }
+    // A bounded wait avoids leaving a black display if loginwindow fails.
+    if (dimmed) {
+        double original = [journal[@"level"] doubleValue];
+        for (int i = 0; i < 3; i++) {
+            if ([hw setBrightness:original display:panel]) {
+                usleep(100000);
+                double actual = [hw brightness:panel];
+                if (actual > 0 && fabs(actual - original) < 0.08) {
+                    dimmed = NO;
+                    break;
+                }
+            }
+            usleep(50000);
+        }
+        journal[@"dimmed"] = @(dimmed);
+        LDWrite(LDPending, journal);
+    }
+    int clearCode = 0;
+    if (override) {
+        for (int i = 0; i < 3; i++) {
+            clearCode = [hw setLidOverride:NO];
+            if (clearCode == 0) {
+                override = NO;
+                break;
+            }
+            usleep(50000);
+        }
+    }
+    if (asserted) {
+        [hw endAssertions];
+        asserted = NO;
+    }
+    journal[@"override"] = @(override);
+    BOOL pending = override || dimmed;
+    if (pending)
+        LDWrite(LDPending, journal);
+    else
+        pending = !LDRemove(LDPending);
+    NSMutableArray *warnings = [NSMutableArray array];
+    if (_closed && !confirmed)
+        [warnings addObject:@"未确认锁屏，请立即按 ⌃⌘Q"];
+    if (dimmed)
+        [warnings addObject:@"亮度恢复未确认，请按调亮键"];
+    if (override)
+        [warnings addObject:@"合盖控制未恢复，请重启 Mac"];
+    if (pending && !warnings.count)
+        [warnings addObject:@"恢复记录未清除"];
+    NSMutableDictionary *out = [@{
+        @"state" : @"ended",
+        @"token" : token,
+        @"message" : reason,
+        @"closed" : @(_closed),
+        @"lockConfirmed" : @(confirmed),
+        @"pausedForLock" : @(!_closed && !pending && [reason isEqual:@"锁屏暂停"]),
+        @"reopenedCleanly" : @(normalReopen && [reason isEqual:@"已开盖"] && confirmed && !pending &&
+                               !warnings.count && ended < deadline),
+        @"panel" : @(panel),
+        @"pending" : @(pending),
+        @"warning" : [warnings componentsJoinedByString:@"。"],
+        @"clearCode" : @(clearCode),
+        @"finished" : @((long long)NSDate.date.timeIntervalSince1970),
+        @"duration" : @(MAX(0, (int)(ended - started))),
+        @"closedSeconds" : @(closeTime ? MAX(0, (int)(ended - closeTime)) : 0)
+    } mutableCopy];
+    if (latest)
+        out[@"beforeRestore"] = latest;
+    out[@"device"] = hw.snapshot;
+    _result = [out copy];
+    LDWrite(LDLast, _result);
+    if (_closed)
+        LDWrite(@"last-closed.json", _result);
+    if (emit)
+        emit(_result);
+}
+- (void)recover:(NSDictionary *)record {
+    if (_running || !LDValidRecord(record) || !LDSameBoot(record) || ![token isEqual:record[@"token"]]) {
+        [self refuse:@"恢复记录与本次会话不符"];
+        return;
+    }
+    journal = [record mutableCopy];
+    panel = [journal[@"screen"] unsignedIntValue];
+    _closed = [journal[@"closed"] boolValue];
+    override = [journal[@"override"] boolValue];
+    dimmed = [journal[@"dimmed"] boolValue];
+    started = deadline = LDTime();
+    _running = YES;
+    [self stop:@"已尝试异常恢复"];
+}
+@end
