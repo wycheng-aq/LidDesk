@@ -2,6 +2,7 @@
 <h1 align="center">LidDesk</h1>
 <p align="center"><strong>Close the lid. Can your agent still click?</strong></p>
 <p align="center">macOS 26 · Apple silicon · v0.8.0 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center"><a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk">Repository</a> · <a href="LICENSE">MIT</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
 **LidDesk keeps the MacBook desktop available to screen-based agents with the lid closed.** Turn it on in Control Center. The backlight goes dark while the desktop keeps rendering. No external monitor, admin password or session timer.
 
@@ -71,3 +72,7 @@ If the screen stays dark, open the lid, raise brightness and press **Control–C
 - `python3 Tests/validate_bundle.py` checks signatures, extension entitlements and intent metadata. The other live test scripts can change real power state. Read their headers before running them.
 - [Device.m](Sources/Device.m) uses private brightness and lock APIs and an IOKit lid override. An OS update can break these calls. [Session.m](Sources/Session.m) handles checks and rollback. [Link.m](Sources/Link.m) supervises the worker. [Control.swift](Widget/Control.swift) implements the toggle.
 - Recovery and test records live in `~/Library/Application Support/LidDesk/`. For [bug reports](https://github.com/wycheng-aq/LidDesk/issues), include the Mac model, macOS build, power source and exact failure. Omit personal screenshots, session identifiers and raw logs.
+
+## License and credit
+
+Released under the [MIT License](LICENSE). Keep the copyright and permission notice. A visible link to [LidDesk](https://github.com/wycheng-aq/LidDesk) and [wycheng](https://github.com/wycheng-aq) is welcome and entirely optional.

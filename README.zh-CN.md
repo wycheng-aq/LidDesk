@@ -2,6 +2,7 @@
 <h1 align="center">LidDesk</h1>
 <p align="center"><strong>合上 MacBook，Agent 还能点击吗？</strong></p>
 <p align="center">macOS 26 · Apple silicon · v0.8.0 · 实验版<br><a href="README.md">English</a> · 简体中文</p>
+<p align="center"><a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk">项目仓库</a> · <a href="LICENSE">MIT</a> · <a href="CONTRIBUTING.md#zh">参与开发</a></p>
 
 **LidDesk 让桌面 Agent 在 MacBook 合盖后继续读屏和点击。** 在控制中心打开开关，合盖后背光调到零，桌面继续渲染。无需外接显示器、管理员密码或倒计时。
 
@@ -71,3 +72,7 @@ python3 Tests/validate_bundle.py
 - `python3 Tests/validate_bundle.py` 检查签名、扩展权限及操作描述。其他实机测试脚本可能改变电源状态，运行前请先阅读文件开头的说明。
 - [Device.m](Sources/Device.m) 使用私有亮度、锁屏接口和 IOKit 合盖控制，系统更新可能令其失效。[Session.m](Sources/Session.m) 负责检查和恢复，[Link.m](Sources/Link.m) 负责进程监控，[Control.swift](Widget/Control.swift) 实现控制中心开关。
 - 恢复与测试记录位于 `~/Library/Application Support/LidDesk/`。[反馈问题](https://github.com/wycheng-aq/LidDesk/issues)时请写明机型、系统版本、供电情况及复现步骤。请勿公开私人截图、会话标识或完整日志。
+
+## 许可与署名
+
+采用 [MIT 许可证](LICENSE)。请保留版权与许可声明。若你愿意在作品中链接 [LidDesk](https://github.com/wycheng-aq/LidDesk) 和作者 [wycheng](https://github.com/wycheng-aq)，我们将十分感谢。展示这些链接完全自愿。
