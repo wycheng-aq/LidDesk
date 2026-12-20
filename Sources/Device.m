@@ -194,7 +194,7 @@ static void lidEvent(void *refcon, io_service_t service, natural_t type, void *a
 }
 - (BOOL)beginAssertions {
     if (IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep, kIOPMAssertionLevelOn,
-                                    CFSTR("LidDesk • timed session"), &systemAssertion) != kIOReturnSuccess)
+                                    CFSTR("LidDesk • active session"), &systemAssertion) != kIOReturnSuccess)
         return NO;
     if (IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep, kIOPMAssertionLevelOn,
                                     CFSTR("LidDesk • built-in display"),

@@ -1,21 +1,26 @@
 <p align="center"><img src="assets/LidDesk.png" width="132" height="132" alt="A sunrise above a closed MacBook"></p>
 <h1 align="center">LidDesk</h1>
-<p align="center"><strong>Keep your MacBook desktop available to a GUI agent with the lid closed.</strong></p>
-<p align="center">macOS 26 · Apple silicon · Experimental · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center"><strong>Close the lid. Can your agent still click?</strong></p>
+<p align="center">macOS 26 · Apple silicon · v0.8.0 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
 
-A build can run in the background. A desktop agent also needs a screen it can read and click. LidDesk asks macOS to keep the built-in display rendering while it turns the backlight down to zero. It uses one Control Center toggle, with no external monitor, virtual display, admin helper or session timer.
+**LidDesk keeps the MacBook desktop available to screen-based agents with the lid closed.** Turn it on in Control Center. The backlight goes dark while the desktop keeps rendering. No external monitor, admin password or session timer.
+
+Try it with an agent that can already use your Mac. After the lid has been closed for 30 seconds, LidDesk reveals a new six-digit code. Can your agent read it, type it back and click **Verify**? [Run the test](#verify).
 
 > [!WARNING]
 > **The desktop can stay unlocked behind the dark screen.** Use only on a trusted, ventilated desk under supervision. Never run it in a bag. Opening the lid requests a lock, which can be delayed or fail. Check the lock and brightness yourself. Stop LidDesk before moving your Mac.
 
-<details>
-<summary>Preview the status panel with simulated hardware</summary>
-<p align="center"><img src="assets/en-active.png" width="420" alt="Preview the status panel with simulated hardware"></p>
-</details>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/en-dark.png">
+    <img src="assets/en-light.png" width="380" alt="LidDesk status panel with simulated data">
+  </picture><br>
+  <sub>LidDesk status panel with simulated data · <a href="assets/en-light.png">Light</a> / <a href="assets/en-dark.png">Dark</a></sub>
+</p>
 
 ## Try it locally
 
-The build targets **Apple silicon MacBooks running macOS 26** with one built-in display. Disconnect external and virtual displays, quit other sleep utilities, save your work and turn up the screen brightness. LidDesk follows macOS language preferences and includes English and Simplified Chinese. To override the language for LidDesk, use **System Settings → General → Language & Region → Applications**. Quit and reopen the app after ending your session. Control Center uses the system language. Diagnostic JSON retains its original message values across languages.
+The build targets **Apple silicon MacBooks running macOS 26** with one built-in display. Disconnect external and virtual displays, quit other sleep utilities, save your work and turn up the screen brightness.
 
 Use the macOS 26 SDK, Swift, Clang and Python 3. The build uses Apple's command line tools and has no package dependencies. It signs the app locally with an ad hoc signature. There is no notarized download.
 
@@ -37,6 +42,14 @@ The last command only reads state. Look for `"preflight":"ok"` and `"pending":fa
 
 Sessions stop at 30% battery or below, at a battery temperature of 40°C or above, or when macOS reports elevated thermal pressure. Invalid readings, a display change or a missing heartbeat can stop a session too. These checks cannot guarantee safe operation.
 
+## Appearance and language
+
+Choose **Appearance → System, Light or Dark** from the menu bar, or use the picker at the bottom of the status panel. The setting applies to both windows immediately and persists across launches.
+
+LidDesk follows macOS language preferences and includes English and Simplified Chinese. To override the language for LidDesk, use **System Settings → General → Language & Region → Applications**. Quit and reopen the app after ending your session. Control Center uses the system language. Diagnostic JSON retains its original message values across languages.
+
+<a id="verify"></a>
+
 ## Can the agent actually see the desktop?
 
 LidDesk includes a small test that generates a fresh six-digit number **after 30 seconds with the lid closed**. It helps distinguish a working desktop from a stale screenshot.
@@ -53,6 +66,7 @@ An earlier build passed a 43-second physical trial on one M2 MacBook with macOS 
 
 If the screen stays dark, open the lid, raise brightness and press **Control–Command–Q** if the desktop is unlocked. Quit other sleep utilities. Use **Recover Interrupted Session…** in the menu bar if a recovery record remains. Restart the Mac if normal behavior does not return.
 
+- After building, run `python3 Tests/localization.py` and `sh Tests/appearance.sh` to check both languages and render previews with simulated data.
 - `sh test.sh` runs isolated tests with a simulated device, including repeated lid cycles, manual stop, thermal limits and worker failures.
 - `python3 Tests/validate_bundle.py` checks signatures, extension entitlements and intent metadata. The other live test scripts can change real power state. Read their headers before running them.
 - [Device.m](Sources/Device.m) uses private brightness and lock APIs and an IOKit lid override. An OS update can break these calls. [Session.m](Sources/Session.m) handles checks and rollback. [Link.m](Sources/Link.m) supervises the worker. [Control.swift](Widget/Control.swift) implements the toggle.

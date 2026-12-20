@@ -25,6 +25,25 @@ static NSString *LDMessage(NSString *message) {
     return [parts componentsJoinedByString:LDText(@"。")];
 }
 
+typedef NS_ENUM(NSInteger, LDAppearance) {
+    LDSystem, LDLight, LDDark
+};
+
+static NSArray<NSString *> *appearanceTitles(void) {
+    return @[LDText(@"跟随系统"), LDText(@"浅色"), LDText(@"深色")];
+}
+
+static LDAppearance savedAppearance(void) {
+    NSInteger mode = [NSUserDefaults.standardUserDefaults integerForKey:@"appearanceMode"];
+    return mode == LDLight || mode == LDDark ? mode : LDSystem;
+}
+
+static void applyAppearance(LDAppearance mode) {
+    // nil lets AppKit follow later system changes, including scheduled switches.
+    NSApp.appearance = mode == LDSystem ? nil :
+        [NSAppearance appearanceNamed:mode == LDDark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+}
+
 static NSColor *accent(void) {
     return [NSColor
           colorWithName:@"LidDeskAccent"
@@ -126,8 +145,11 @@ static NSString *lastStatus(void) {
     double retryAfter, retryUntil;
     int visibleAttempts;
     NSButton *tray;
+    NSPopUpButton *appearancePicker;
+    NSMenu *appearanceMenu;
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
+    applyAppearance(savedAppearance());
     device = LDMakeDevice();
     handledTickets = [NSMutableOrderedSet orderedSet];
     __weak LDController *weakSelf = self;
@@ -153,6 +175,16 @@ static NSString *lastStatus(void) {
                                        action:@selector(recover:)
                                 keyEquivalent:@""];
     [item.menu addItem:NSMenuItem.separatorItem];
+    NSMenuItem *appearance = [item.menu addItemWithTitle:LDText(@"外观") action:nil keyEquivalent:@""];
+    appearanceMenu = [[NSMenu alloc] initWithTitle:appearance.title];
+    appearance.submenu = appearanceMenu;
+    for (NSString *title in appearanceTitles()) {
+        NSMenuItem *choice = [appearanceMenu addItemWithTitle:title action:@selector(changeAppearance:)
+                                               keyEquivalent:@""];
+        choice.tag = appearanceMenu.numberOfItems - 1;
+        choice.target = self;
+    }
+    [self syncAppearanceControls];
     [item.menu addItemWithTitle:LDText(@"退出 LidDesk") action:@selector(terminate:) keyEquivalent:@"q"];
     for (NSMenuItem *m in @[ overview, test, stopMenu, restoreMenu ])
         m.target = self;
@@ -329,6 +361,20 @@ static NSString *lastStatus(void) {
     }
     [self toggle:nil];
 }
+- (void)syncAppearanceControls {
+    LDAppearance mode = savedAppearance();
+    [appearancePicker selectItemAtIndex:mode];
+    for (NSMenuItem *choice in appearanceMenu.itemArray)
+        choice.state = choice.tag == mode ? NSControlStateValueOn : NSControlStateValueOff;
+}
+- (void)changeAppearance:(id)sender {
+    NSInteger mode = sender == appearancePicker ? appearancePicker.indexOfSelectedItem : [sender tag];
+    if (mode < LDSystem || mode > LDDark)
+        return;
+    [NSUserDefaults.standardUserDefaults setInteger:mode forKey:@"appearanceMode"];
+    applyAppearance(mode);
+    [self syncAppearanceControls];
+}
 - (void)trayChanged:(NSButton *)sender {
     BOOL enabled = sender.state == NSControlStateValueOn;
     [NSUserDefaults.standardUserDefaults setBool:enabled forKey:@"showTray"];
@@ -385,13 +431,26 @@ static NSString *lastStatus(void) {
     line.frame = NSMakeRect(25, 55, 406, 1);
     [panel.contentView addSubview:line];
     tray = [NSButton checkboxWithTitle:LDText(@"显示菜单栏图标") target:self action:@selector(trayChanged:)];
-    tray.frame = NSMakeRect(25, 14, 242, 28);
+    tray.frame = NSMakeRect(25, 14, 158, 28);
     tray.state = [NSUserDefaults.standardUserDefaults boolForKey:@"showTray"] ? NSControlStateValueOn
                                                                               : NSControlStateValueOff;
     item.visible = tray.state == NSControlStateValueOn;
     [panel.contentView addSubview:tray];
+    appearancePicker = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(184, 13, 114, 28) pullsDown:NO];
+    [appearancePicker addItemsWithTitles:appearanceTitles()];
+    NSArray *symbols = @[@"circle.lefthalf.filled", @"sun.max", @"moon.fill"];
+    for (NSInteger i = 0; i < appearancePicker.numberOfItems; i++) {
+        NSImage *image = [NSImage imageWithSystemSymbolName:symbols[i] accessibilityDescription:nil];
+        [appearancePicker itemAtIndex:i].image = image;
+    }
+    appearancePicker.accessibilityLabel = LDText(@"外观");
+    appearancePicker.toolTip = LDText(@"外观");
+    appearancePicker.target = self;
+    appearancePicker.action = @selector(changeAppearance:);
+    [panel.contentView addSubview:appearancePicker];
+    [self syncAppearanceControls];
     NSButton *exitButton = button(panel.contentView, LDText(@"退出 LidDesk"), NSApp, @selector(terminate:),
-                                  NSMakeRect(302, 10, 134, 35));
+                                  NSMakeRect(305, 10, 131, 35));
     exitButton.controlSize = NSControlSizeRegular;
     NSString *iconPath = [NSBundle.mainBundle pathForResource:@"LidDesk" ofType:@"icns"];
     NSImage *logo = iconPath ? [[NSImage alloc] initWithContentsOfFile:iconPath] : nil;
