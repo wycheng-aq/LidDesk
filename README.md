@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/LidDesk.png" width="132" height="132" alt="A sunrise above a closed MacBook"></p>
 <h1 align="center">LidDesk</h1>
 <p align="center"><strong>Close the lid. Can your agent still click?</strong></p>
-<p align="center">macOS 26 · Apple silicon · v0.10.1 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center">macOS 26 · Apple silicon · v0.10.2 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
 <p align="center"><a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk">Repository</a> · <a href="LICENSE">MIT</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
 **LidDesk keeps the MacBook desktop available to screen-based agents with the lid closed.** Turn it on in Control Center. The backlight goes dark while the desktop keeps rendering. No external monitor or admin password. The timer is off by default.
@@ -63,6 +63,8 @@ python3 Tests/validate_bundle.py
 ```
 
 The last command only reads state. With other sessions off, look for `"canStart":true` before starting. To install, copy `.build/LidDesk.app` into `~/Applications` and open it. **Opening the app starts a session** if checks pass. The separate LidDesk Switch app is optional.
+
+**Upgrading an existing install** — Stop the session, quit LidDesk and replace the app in the same location. If the Control Center switch flips back, check the main window before closing the lid. macOS can keep an extension running from a previous copy. Save your work, sign out and sign back in if needed. Test on, off and on again with the lid open.
 
 ## One switch, no countdown
 

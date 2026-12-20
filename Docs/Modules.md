@@ -1,6 +1,6 @@
 # LidDesk modules · 模块对照
 
-This comparison uses the 33 use cases on the public [Clamshell modules page](https://clamshell.dev/modules). It describes the scope of **LidDesk 0.10.1**. We did not test a competing binary or reuse its implementation. A match here says nothing about long-term reliability.
+This comparison uses the 33 use cases on the public [Clamshell modules page](https://clamshell.dev/modules). It describes the scope of **LidDesk 0.10.2**. We did not test a competing binary or reuse its implementation. A match here says nothing about long-term reliability.
 
 以下按 [Clamshell 公开功能页](https://clamshell.dev/modules) 的 33 个场景逐项核对。依据是公开描述和 LidDesk 的实现。没有对竞品二进制做实测。**有对应功能不代表已在实机覆盖全部情况。**
 

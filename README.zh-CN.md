@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/LidDesk.png" width="132" height="132" alt="合拢的笔记本上方露出太阳"></p>
 <h1 align="center">LidDesk</h1>
 <p align="center"><strong>合上 MacBook，Agent 还能点击吗？</strong></p>
-<p align="center">macOS 26 · Apple silicon · v0.10.1 · 实验版<br><a href="README.md">English</a> · 简体中文</p>
+<p align="center">macOS 26 · Apple silicon · v0.10.2 · 实验版<br><a href="README.md">English</a> · 简体中文</p>
 <p align="center"><a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk">项目仓库</a> · <a href="LICENSE">MIT</a> · <a href="CONTRIBUTING.md#zh">参与开发</a></p>
 
 **LidDesk 让桌面 Agent 在 MacBook 合盖后继续读屏和点击。** 在控制中心打开开关，合盖后背光调到零，桌面继续渲染。无需外接显示器或管理员密码，默认没有倒计时。
@@ -63,6 +63,8 @@ python3 Tests/validate_bundle.py
 ```
 
 最后一条命令只读取状态。未运行其他会话时先确认 `"canStart":true`，然后把 `.build/LidDesk.app` 复制到 `~/Applications` 并打开。**打开应用后会自动检查并尝试开启保活。** 兼容旧入口的 LidDesk Switch 可选装。
+
+**升级已有安装**　先结束会话并退出 LidDesk，再在原位置替换应用。若控制中心开关回跳，合盖前请检查主窗口。macOS 可能仍在运行旧副本中的扩展。必要时先保存工作，再注销并重新登录。保持开盖，依次测试开启、关闭和再次开启。
 
 ## 外观与语言
 

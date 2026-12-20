@@ -103,7 +103,8 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
     LDDevice *resumeDevice;
     NSNumber *originalPanel;
     double resumeDeadline, waitReport, openSince;
-    BOOL waiting;
+    BOOL waiting, resuming;
+    unsigned unlockRetries;
     char stopReason;
     NSDictionary *sessionPolicy;
 }
@@ -179,6 +180,7 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
         sessionPolicy = workerPolicy.copy;
     } else
         sessionPolicy = nil;
+    resuming = NO;
     stopReason = 'Q';
     resumeDevice = device;
     resumeDeadline = duration == LDContinuous ? INFINITY : LDTime() + duration;
@@ -275,10 +277,11 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
         openSince = now;
     // A single physical opening can generate several lid transitions.
     // Never count those edges as authentication. Check the login session.
-    if (unlocked && now - openSince >= 0.3) {
+    if (unlocked && now - openSince >= (unlockRetries ? 0.9 : 0.3)) {
         NSString *error = LDCheck(s, YES);
         if (!error && [s[@"screen"] isEqual:originalPanel]) {
             waiting = NO;
+            resuming = YES;
             _token = NSUUID.UUID.UUIDString;
             [self launch:remaining recover:NO];
             return;
@@ -338,9 +341,24 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
             callback(@{@"state" : @"restoring", @"message" : @"会话进程异常退出，正在恢复"});
         return;
     }
+    // Login snapshots can disagree briefly across processes after unlocking.
+    // Only retry a clean, pre-activation refusal of an existing session.
+    // No assertions survive the wait. All policy checks still run twice.
+    BOOL wasResuming = resuming;
+    resuming = NO;
+    if (wasResuming && resumeDevice && !recovering && !stopping && !r && now < resumeDeadline &&
+        [finalEvent[@"token"] isEqual:_token] && [finalEvent[@"state"] isEqual:@"refused"] &&
+        [finalEvent[@"message"] isEqual:@"会话已锁定或不可用"] && unlockRetries < 2) {
+        unlockRetries++;
+        waiting = YES;
+        waitReport = openSince = 0;
+        [self waitForUnlock:now];
+        return;
+    }
     if (resumeDevice && !recovering && !stopping && !r && now < resumeDeadline &&
         [finalEvent[@"token"] isEqual:_token] &&
         ([finalEvent[@"reopenedCleanly"] boolValue] || [finalEvent[@"pausedForLock"] boolValue])) {
+        unlockRetries = 0;
         originalPanel = finalEvent[@"panel"];
         waiting = YES;
         waitReport = openSince = 0;

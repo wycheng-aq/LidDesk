@@ -20,6 +20,8 @@
 - (NSDictionary *)snapshot {
     NSDictionary *script = LDRead(@"cycle.json");
     self.s[@"lid"] = script[@"lid"] ?: @0;
+    if (script[@"workerLogin"])
+        self.s[@"login"] = script[@"workerLogin"];
     self.failLock = [script[@"failLock"] boolValue];
     return [super snapshot];
 }
@@ -153,10 +155,11 @@ static void unit(void) {
     REQUIRE([physical[@"closed"] boolValue] && [physical[@"lockConfirmed"] boolValue]);
     s = session(f);
     REQUIRE([s begin:LDContinuous now:t]);
-    for (int i = 1; i <= 7200; i++) [s tick:t+i];
+    for (int i = 1; i <= 7200; i++)
+        [s tick:t + i];
     REQUIRE(s.running);
     f.s[@"login"] = @(LDLocked);
-    [s tick:t+7201];
+    [s tick:t + 7201];
     REQUIRE(!s.running && [s.result[@"pausedForLock"] boolValue] && !LDRead(LDPending));
     f = [Fake new];
     s = session(f);
@@ -349,6 +352,42 @@ static void multiCycle(void) {
     spinUntil(a, ended, 3);
     REQUIRE(!LDRead(LDPending));
     puts("PASS continuous mode across unlock and manual stop");
+    // Parent sees unlock first, but the new worker still sees the lock screen.
+    for (int attempt = 0; attempt < 3; attempt++) {
+        controller.s[@"login"] = @(LDUnlocked);
+        REQUIRE(LDWrite(@"cycle.json", @{@"lid" : @0}));
+        [a startTimed:LDContinuous device:controller];
+        spinUntil(a, armed, 2);
+        REQUIRE(LDWrite(@"cycle.json", @{@"lid" : @1}));
+        spinUntil(a, dimmed, 2);
+        controller.s[@"login"] = @(LDLocked);
+        REQUIRE(LDWrite(@"cycle.json", @{@"lid" : @0}));
+        spinUntil(a, paused, 2);
+        NSString *first = a.token;
+        REQUIRE(LDWrite(@"cycle.json", @{@"lid" : @0, @"workerLogin" : @(LDLocked)}));
+        controller.s[@"login"] = @(LDUnlocked);
+        spinUntil(
+            a,
+            ^BOOL {
+                return ![first isEqual:a.token] && !a.childPID;
+            },
+            3);
+        REQUIRE(paused() && !LDRead(LDPending) && ![LDRead(@"mock.json")[@"override"] boolValue]);
+        if (attempt == 0) {
+            REQUIRE(LDWrite(@"cycle.json", @{@"lid" : @0}));
+            spinUntil(a, armed, 3);
+            REQUIRE([e[@"remaining"] intValue] == LDContinuous);
+        }
+        if (attempt < 2)
+            [a stop];
+        spinUntil(a, ended, 5);
+        REQUIRE(!a.childPID && !LDRead(LDPending));
+        if (attempt == 2)
+            REQUIRE([e[@"state"] isEqual:@"refused"]);
+    }
+    REQUIRE(LDWrite(@"cycle.json", @{@"lid" : @0}));
+    puts("PASS transient unlock disagreement, manual cancellation and bounded retry");
+
     for (int mode = 0; mode < 5; mode++) {
         controller.s[@"login"] = @(LDUnlocked);
         controller.s[@"thermal"] = @0;
