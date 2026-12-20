@@ -18,8 +18,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>LidDesk</string>
 <key>CFBundleName</key><string>LidDesk</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.10.0</string>
-<key>CFBundleVersion</key><string>14</string>
+<key>CFBundleShortVersionString</key><string>0.10.1</string>
+<key>CFBundleVersion</key><string>15</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleIconFile</key><string>LidDesk</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
@@ -41,8 +41,8 @@ cat > "$widget/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>LidControl</string>
 <key>CFBundleDisplayName</key><string>LidDesk</string>
 <key>CFBundlePackageType</key><string>XPC!</string>
-<key>CFBundleShortVersionString</key><string>0.10.0</string>
-<key>CFBundleVersion</key><string>14</string>
+<key>CFBundleShortVersionString</key><string>0.10.1</string>
+<key>CFBundleVersion</key><string>15</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
@@ -87,8 +87,8 @@ cat > "$control/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>LidDesk Switch</string>
 <key>CFBundleDisplayName</key><string>LidDesk Switch</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.10.0</string>
-<key>CFBundleVersion</key><string>14</string>
+<key>CFBundleShortVersionString</key><string>0.10.1</string>
+<key>CFBundleVersion</key><string>15</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleIconFile</key><string>Switch</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>

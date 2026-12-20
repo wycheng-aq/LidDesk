@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/LidDesk.png" width="132" height="132" alt="合拢的笔记本上方露出太阳"></p>
 <h1 align="center">LidDesk</h1>
 <p align="center"><strong>合上 MacBook，Agent 还能点击吗？</strong></p>
-<p align="center">macOS 26 · Apple silicon · v0.10.0 · 实验版<br><a href="README.md">English</a> · 简体中文</p>
+<p align="center">macOS 26 · Apple silicon · v0.10.1 · 实验版<br><a href="README.md">English</a> · 简体中文</p>
 <p align="center"><a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk">项目仓库</a> · <a href="LICENSE">MIT</a> · <a href="CONTRIBUTING.md#zh">参与开发</a></p>
 
 **LidDesk 让桌面 Agent 在 MacBook 合盖后继续读屏和点击。** 在控制中心打开开关，合盖后背光调到零，桌面继续渲染。无需外接显示器或管理员密码，默认没有倒计时。
@@ -97,6 +97,7 @@ python3 Tests/validate_bundle.py
 若屏幕仍然很暗，开盖后按调亮键。桌面未锁定时请按 **Control–Command–Q**。退出其他防休眠工具。如果仍有待恢复记录，从菜单栏选择「恢复中断的会话…」。无法恢复时请重启 Mac。
 
 - 编译后可运行 `python3 Tests/localization.py` 和 `sh Tests/appearance.sh` 检查翻译，并使用模拟数据生成两种语言的深浅色界面预览。
+- [验证范围与实机测试步骤](Docs/Verification.md)
 - `sh Tests/verify.sh` 从构建开始运行完整模拟验证，包括 100 组合成任务回放和本机回环 HTTPS 测试。不会改动实际保活或安装 Hooks。
 - `sh test.sh` 在独立临时目录使用模拟设备，测试连续开合、手动停止、温度保护和进程故障。
 - `python3 Tests/validate_bundle.py` 检查签名、扩展权限及操作描述。其他实机测试脚本可能改变电源状态，运行前请先阅读文件开头的说明。

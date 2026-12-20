@@ -200,7 +200,13 @@ static void settingsAndSafety(void) {
     f.s[@"ac"] = @NO;
     REQUIRE([model configure:s]);
     REQUIRE([model setRulesEnabled:YES] && !link.busy);
+    // A match can first be observed during lock. Never start while locked,
+    // and never consume that match before the user has returned.
+    f.s[@"login"] = @(LDLocked);
     f.s[@"ac"] = @YES;
+    advance(model, 2);
+    REQUIRE(!link.busy && model.automatic);
+    f.s[@"login"] = @(LDUnlocked);
     advance(model, 2);
     REQUIRE(link.busy && [link.policy[@"floor"] intValue] == 65);
     arm(model, f);
@@ -213,9 +219,12 @@ static void settingsAndSafety(void) {
     f.s[@"ac"] = @NO;
     advance(model, 1);
     REQUIRE(link.reason == 'A');
+    // A match that comes back during cleanup gets re-evaluated only after release.
+    f.s[@"ac"] = @YES;
+    advance(model, 1);
+    REQUIRE(link.starts == 1);
     finish(model, link, nil);
     REQUIRE(model.automatic);
-    f.s[@"ac"] = @YES;
     advance(model, 1);
     REQUIRE(link.starts == 2);
     arm(model, f);
@@ -228,6 +237,36 @@ static void settingsAndSafety(void) {
     advance(model, 1);
     REQUIRE(!link.busy && link.starts == 2);
     REQUIRE(model.history.count);
+    REQUIRE(LDWrite(
+        @"timeline.json", @{
+            @"events" : @[
+                @{
+                    @"source" : @"manual",
+                    @"event" : @"ended",
+                    @"reason" : @"sensitive",
+                    @"battery" : @55,
+                    @"time" : @1234
+                },
+                @{
+                    @"source" : @"manual",
+                    @"event" : @"ended",
+                    @"reason" : @"timer",
+                    @"battery" : @55,
+                    @"time" : @1234
+                }
+            ]
+        }));
+    Clocked *reloaded = [[Clocked alloc] initWithLink:link device:f];
+    REQUIRE(reloaded.history.count == 1 && [reloaded.history.firstObject[@"reason"] isEqual:@"timer"]);
+    f.s[@"ac"] = @NO;
+    REQUIRE([model setRulesEnabled:YES]);
+    f.s[@"ac"] = @YES;
+    f.s[@"batteryC"] = @42;
+    advance(model, 2);
+    REQUIRE(!model.automatic && !link.busy);
+    f.s[@"batteryC"] = @32;
+    advance(model, 2);
+    REQUIRE(!link.busy && link.starts == 2);
     s[@"history"] = @NO;
     REQUIRE([model configure:s]);
     REQUIRE(!model.history.count && !LDRead(@"timeline.json"));

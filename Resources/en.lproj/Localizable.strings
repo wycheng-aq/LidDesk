@@ -312,3 +312,5 @@
 "等待你的操作 · %@ 项…" = "Waiting for you · %@…";
 "任务状态未知 · %@ 项…" = "Signal missing · %@…";
 "查看最近任务…" = "Recent tasks…";
+"定时运行" = "Timed session";
+"等待确认" = "Checking";

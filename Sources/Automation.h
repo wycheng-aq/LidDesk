@@ -26,5 +26,6 @@ NSDictionary *LDContext(NSDictionary *settings, NSDictionary *snapshot);
 - (void)cancel;
 - (void)eraseHistory;
 - (NSDictionary *)status;
+- (BOOL)readyForSnapshot:(NSDictionary *)snapshot;
 - (void)markInput;
 @end

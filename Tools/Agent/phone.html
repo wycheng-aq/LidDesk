@@ -103,7 +103,8 @@ function render(d){
  const fresh=d.phase!=="offline" && d.phase!=="disconnected";
  el("view").classList.toggle("success",fresh && d.ready && !d.warning);
  txt("live",fresh?t("Connected","已连接"):t("Unavailable","不可用"));
- txt("phase",t(...(phases[d.phase]||["Connection lost","连接已中断"])));
+ const unconfirmed=["armed","closed"].includes(d.phase)&&!d.ready;
+ txt("phase",unconfirmed?t("Checking status","等待状态确认"):t(...(phases[d.phase]||["Connection lost","连接已中断"])));
  txt("mode",fresh?(modes[d.mode]?t(...modes[d.mode]):"") : t("Status unavailable. Check the Mac.","无法读取状态，请检查 Mac。"));
  txt("lid",d.lid===1?t("Closed for","本次合盖时长"):d.lid===0?t("Lid open","盖子已打开"):t("Lid unknown","盖子状态未知"));
  txt("duration",d.lid===1 && d.closedSeconds!=null?clock(d.closedSeconds):"—");

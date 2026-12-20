@@ -72,7 +72,21 @@ int main(int argc, char **argv) {
         REQUIRE([(NSButton *)fields[@"mute"] state] == NSControlStateValueOff);
         [(NSButton *)fields[@"sound"] performClick:nil];
         [hub.window.contentView layoutSubtreeIfNeeded];
-        [controller receive:@{@"state" : @"armed", @"message" : @"可合盖 · 仅限通风桌面"}];
+        [model setValue:@1 forKey:@"sessionPanel"];
+        [controller receive:@{
+            @"state" : @"armed",
+            @"message" : @"可合盖 · 仅限通风桌面",
+            @"sampleTime" : @(LDTime() - 5),
+            @"device" : f.snapshot
+        }];
+        REQUIRE([[[controller valueForKey:@"stateBadge"] stringValue] isEqual:LDT(@"等待确认")]);
+        [controller receive:@{
+            @"state" : @"armed",
+            @"message" : @"可合盖 · 仅限通风桌面",
+            @"sampleTime" : @(LDTime()),
+            @"device" : f.snapshot
+        }];
+        REQUIRE([[[controller valueForKey:@"stateBadge"] stringValue] isEqual:LDT(@"持续运行")]);
         NSPopUpButton *picker = [controller valueForKey:@"appearancePicker"];
         NSWindow *panel = [controller valueForKey:@"panel"];
         NSWindow *test = [controller valueForKey:@"testWindow"];

@@ -13,8 +13,8 @@ cat > "$p/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>LidDesk Check</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
-<key>CFBundleShortVersionString</key><string>0.10.0</string>
-<key>CFBundleVersion</key><string>14</string>
+<key>CFBundleShortVersionString</key><string>0.10.1</string>
+<key>CFBundleVersion</key><string>15</string>
 <key>CFBundleIconFile</key><string>LidDesk</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 </dict></plist>

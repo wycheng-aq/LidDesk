@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/LidDesk.png" width="132" height="132" alt="A sunrise above a closed MacBook"></p>
 <h1 align="center">LidDesk</h1>
 <p align="center"><strong>Close the lid. Can your agent still click?</strong></p>
-<p align="center">macOS 26 · Apple silicon · v0.10.0 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center">macOS 26 · Apple silicon · v0.10.1 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
 <p align="center"><a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk">Repository</a> · <a href="LICENSE">MIT</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
 **LidDesk keeps the MacBook desktop available to screen-based agents with the lid closed.** Turn it on in Control Center. The backlight goes dark while the desktop keeps rendering. No external monitor or admin password. The timer is off by default.
@@ -97,6 +97,7 @@ An earlier build passed a 43-second physical trial on one M2 MacBook with macOS 
 If the screen stays dark, open the lid, raise brightness and press **Control–Command–Q** if the desktop is unlocked. Quit other sleep utilities. Use **Recover Interrupted Session…** in the menu bar if a recovery record remains. Restart the Mac if normal behavior does not return.
 
 - After building, run `python3 Tests/localization.py` and `sh Tests/appearance.sh` to check both languages and render previews with simulated data.
+- [Test coverage and limits](Docs/Verification.md)
 - `sh Tests/verify.sh` builds and runs the full simulated suite, including 100 synthetic task traces and a loopback HTTPS test. It neither controls the real lid nor installs hooks.
 - `sh test.sh` runs isolated tests with a simulated device, including repeated lid cycles, manual stop, thermal limits and worker failures.
 - `python3 Tests/validate_bundle.py` checks signatures, extension entitlements and intent metadata. The other live test scripts can change real power state. Read their headers before running them.

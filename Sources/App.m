@@ -579,7 +579,9 @@ static NSString *lastStatus(void) {
     BOOL busy = link.busy;
     BOOL restoring = [state isEqual:@"restoring"];
     BOOL waiting = [state isEqual:@"waiting"];
-    NSString *remaining = waiting ? LDText(@"已暂停") : LDText(@"持续运行");
+    NSString *remaining = waiting                                  ? LDText(@"已暂停")
+                          : [event[@"remaining"] integerValue] > 0 ? LDT(@"定时运行")
+                                                                   : LDText(@"持续运行");
     NSString *mode = coordinator.activePolicy[@"mode"] ?: coordinator.settings[@"mode"] ?: @"desktop";
     BOOL background = [mode isEqual:@"background"], openOnly = [mode isEqual:@"open"];
     durationValue.stringValue = LDText(@"持续运行，直到手动关闭或触发保护");
@@ -615,7 +617,17 @@ static NSString *lastStatus(void) {
                     : LDText(@"合盖时账户保持解锁。开盖会锁屏，手动解锁后自动恢复。请勿放入包中。");
         startButton.title = waiting ? LDText(@"取消自动恢复") : LDText(@"结束会话");
         startButton.bezelColor = NSColor.systemRedColor;
-        startButton.enabled = !restoring;
+        BOOL needsConfirmation =
+            ([state isEqual:@"armed"] || [state isEqual:@"closed"]) && ![coordinator readyForSnapshot:s];
+        if (needsConfirmation || [state isEqual:@"ended"] || [state isEqual:@"refused"]) {
+            stateBadge.stringValue = LDT(@"等待确认");
+            headline.stringValue = LDT(@"正在检查内屏和电源状态");
+        }
+        if (link.stopping && !restoring) {
+            stateBadge.stringValue = LDT(@"已请求停止");
+            headline.stringValue = LDT(@"正在恢复");
+        }
+        startButton.enabled = !restoring && !link.stopping;
     } else {
         stateBadge.stringValue = pending   ? LDText(@"待恢复")
                                  : problem ? LDText(@"不可启动")

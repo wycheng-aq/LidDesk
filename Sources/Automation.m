@@ -14,49 +14,59 @@ static NSArray *states(void) {
         @"release", @"trigger",     @"manualStop", @"reopened"
     ];
 }
+static NSDictionary *reasons(void) {
+    static NSDictionary *known;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        known = @{
+            @"手动结束" : @"manual",
+            @"已开盖" : @"reopened",
+            @"锁屏暂停" : @"locked",
+            @"计时结束" : @"timer",
+            @"任务已结束" : @"tasks",
+            @"已退出自动保活条件" : @"trigger",
+            @"任务信号中断" : @"lost",
+            @"任务等待超时" : @"waitLimit",
+            @"超过会话上限" : @"limit",
+            @"本次会话仅限接电" : @"unplugged",
+            @"本次电量预算已用完" : @"budget",
+            @"键鼠空闲超时" : @"idle",
+            @"热压力升高或未知" : @"thermal",
+            @"电池温度达到 40°C 或读数异常" : @"temperature",
+            @"电量不高于 30% 或未知" : @"battery",
+            @"请断开额外显示器和虚拟屏" : @"display",
+            @"检测到睡眠或监控中断" : @"gap",
+            @"主程序响应超时" : @"timeout",
+            @"仅开盖模式已结束" : @"lid",
+            @"合盖后锁屏未确认" : @"lock",
+            @"已尝试异常恢复" : @"recovery",
+            @"内屏已变化" : @"display",
+            @"内屏连接或亮度已变化" : @"display",
+            @"无法读取盖子状态" : @"lidUnknown",
+            @"请先开盖" : @"lidClosed",
+            @"当前实验仅支持 macOS 26" : @"unsupportedOS",
+            @"会话已锁定或不可用" : @"unavailable",
+            @"系统睡眠已被禁用或状态未知" : @"systemSleep",
+            @"请先调亮内屏，或检查亮度读取" : @"brightness",
+            @"没有可用的内屏" : @"display",
+            @"亮度或锁屏接口不可用" : @"interfaces"
+        };
+    });
+    return known;
+}
 static NSString *cause(NSString *s) {
     if (!s.length)
         return @"none";
-    NSDictionary *known = @{
-        @"手动结束" : @"manual",
-        @"已开盖" : @"reopened",
-        @"锁屏暂停" : @"locked",
-        @"计时结束" : @"timer",
-        @"任务已结束" : @"tasks",
-        @"已退出自动保活条件" : @"trigger",
-        @"任务信号中断" : @"lost",
-        @"任务等待超时" : @"waitLimit",
-        @"超过会话上限" : @"limit",
-        @"本次会话仅限接电" : @"unplugged",
-        @"本次电量预算已用完" : @"budget",
-        @"键鼠空闲超时" : @"idle",
-        @"热压力升高或未知" : @"thermal",
-        @"电池温度达到 40°C 或读数异常" : @"temperature",
-        @"电量不高于 30% 或未知" : @"battery",
-        @"请断开额外显示器和虚拟屏" : @"display",
-        @"检测到睡眠或监控中断" : @"gap",
-        @"主程序响应超时" : @"timeout",
-        @"仅开盖模式已结束" : @"lid",
-        @"合盖后锁屏未确认" : @"lock",
-        @"已尝试异常恢复" : @"recovery",
-        @"内屏已变化" : @"display",
-        @"内屏连接或亮度已变化" : @"display",
-        @"无法读取盖子状态" : @"lidUnknown",
-        @"请先开盖" : @"lidClosed",
-        @"当前实验仅支持 macOS 26" : @"unsupportedOS",
-        @"会话已锁定或不可用" : @"unavailable",
-        @"系统睡眠已被禁用或状态未知" : @"systemSleep",
-        @"请先调亮内屏，或检查亮度读取" : @"brightness",
-        @"没有可用的内屏" : @"display",
-        @"亮度或锁屏接口不可用" : @"interfaces"
-    };
-    return known[s] ?: @"other";
+    return reasons()[s] ?: @"other";
 }
 static NSArray *loadTimeline(void) {
     id raw = LDRead(historyFile)[@"events"];
     if (![raw isKindOfClass:NSArray.class] || [raw count] > 150)
         return @[];
     NSMutableArray *valid = [NSMutableArray array];
+    NSMutableSet *allowed = [NSMutableSet setWithArray:reasons().allValues];
+    [allowed
+        addObjectsFromArray:@[ @"none", @"other", @"recovery-required", @"launch-failed", @"bad-options" ]];
     NSSet *keys = [NSSet setWithArray:@[ @"time", @"event", @"source", @"reason", @"battery" ]];
     for (NSDictionary *row in raw) {
         if (![row isKindOfClass:NSDictionary.class] ||
@@ -67,7 +77,9 @@ static NSArray *loadTimeline(void) {
                 @"system", @"codex", @"claude", @"cli", @"mcp", @"run", @"watch", @"manual", @"tasks",
                 @"rules"
             ] containsObject:row[@"source"]] ||
-            ![row[@"reason"] isKindOfClass:NSString.class] || [row[@"reason"] length] > 15)
+            ![allowed containsObject:row[@"reason"]] || [row[@"battery"] doubleValue] < -1 ||
+            [row[@"battery"] doubleValue] > 100 || [row[@"time"] doubleValue] <= 0 ||
+            [row[@"time"] doubleValue] > 32503680000.0)
             continue;
         [valid addObject:row];
     }
@@ -81,7 +93,7 @@ static NSArray *loadTimeline(void) {
     NSString *lastPhase;
     double nextTick, releaseAt, taskDeadline;
     char releaseReason;
-    BOOL triggerActive, everArmed, wasClosed, hasJobs;
+    BOOL everArmed, wasClosed, hasJobs;
 }
 - (instancetype)initWithLink:(LDLink *)source device:(LDDevice *)device {
     if ((self = [super init])) {
@@ -165,7 +177,6 @@ static NSArray *loadTimeline(void) {
 - (void)cancel {
     _automatic = NO;
     _matches = @[];
-    triggerActive = NO;
     [_tasks cancelLeases];
     if (link.busy) {
         [self append:@"manualStop" source:@"manual" reason:@"manual"];
@@ -199,7 +210,6 @@ static NSArray *loadTimeline(void) {
     _following = YES;
     _automatic = NO;
     _matches = @[];
-    triggerActive = NO;
     _owner = @"tasks";
     hasJobs = YES;
     if (!taskDeadline)
@@ -258,9 +268,8 @@ static NSArray *loadTimeline(void) {
     [self publish];
     return link.busy ? [self status] : failure(@"launch-failed");
 }
-- (NSDictionary *)status {
-    NSDictionary *s = hw.snapshot;
-    NSString *phase = link.busy ? (link.stopping ? @"stopping" : last[@"state"] ?: @"starting") : @"off";
+- (BOOL)readyForSnapshot:(NSDictionary *)s {
+    NSString *phase = last[@"state"];
     double age = [self now] - [last[@"sampleTime"] doubleValue];
     BOOL closed = [phase isEqual:@"closed"] && [last[@"ready"] boolValue] && [s[@"lid"] isEqual:@1];
     BOOL armed = [phase isEqual:@"armed"] && [s[@"lid"] isEqual:@0];
@@ -270,21 +279,43 @@ static NSArray *loadTimeline(void) {
                      : ![_activePolicy[@"mode"] isEqual:@"desktop"] ||
                            ([s[@"login"] isEqual:@(LDUnlocked)] && [s[@"active"] boolValue] &&
                             [s[@"screen"] isEqual:last[@"device"][@"screen"]]);
-    BOOL ready = link.busy && !link.stopping && (armed || closed) && valid && age >= 0 && age < 3 &&
-                 !LDPolicyIssue(s, _activePolicy) && !LDCheckResume(s, sessionPanel);
+    return link.busy && !link.stopping && (armed || closed) && valid && age >= 0 && age < 3 &&
+           !LDPolicyIssue(s, _activePolicy) && !LDCheckResume(s, sessionPanel);
+}
+- (NSDictionary *)status {
+    NSDictionary *s = hw.snapshot;
+    NSString *phase = link.busy ? (link.stopping ? @"stopping" : last[@"state"] ?: @"starting") : @"off";
+    BOOL ready = [self readyForSnapshot:s];
     NSDictionary *journal = !link.busy ? LDRead(LDPending) : nil;
     BOOL pending = journal && !LDStalePending(journal);
     NSString *issue = !link.busy ? LDCheck(s, YES) : nil;
-    return @{@"ok":@YES, @"version":LDVersion(),@"phase":phase,@"on":@(link.busy),@"ready":@(ready),
-             @"mode":_activePolicy[@"mode"]?:_settings[@"mode"],@"owner":_owner,@"automatic":@(_automatic),
-             @"triggers":_matches,@"following":@(_following),@"tasks":_tasks.publicRows,
-             @"agentInput":[_settings[@"observe"] boolValue]?@"enabled":@"disabled",
-             @"releaseIn":@(_pendingRelease),@"secondsLeft":last[@"remaining"]?:@(-1),
-             @"lid":s[@"lid"]?:@(-1),@"battery":s[@"battery"]?:@(-1),@"ac":[s[@"acKnown"] isEqual:@NO]?NSNull.null:s[@"ac"]?:NSNull.null,
-             @"batteryC":s[@"batteryC"]?:@(-1),@"thermal":s[@"thermal"]?:@(-1),
-             @"closedSeconds":last[@"closedSeconds"]?:@0,@"recoveryPending":@(pending),
-             @"reason":issue?cause(issue):[phase isEqual:@"off"]?cause(last[@"message"]):@"none",
-             @"warning":[last[@"warning"] length]>0?@YES:@NO};
+    NSNumber *power = [s[@"acKnown"] isEqual:@NO] ? nil : s[@"ac"];
+    NSString *reason = issue ? cause(issue) : [phase isEqual:@"off"] ? cause(last[@"message"]) : @"none";
+    return @{
+        @"ok" : @YES,
+        @"version" : LDVersion(),
+        @"phase" : phase,
+        @"on" : @(link.busy),
+        @"ready" : @(ready),
+        @"mode" : _activePolicy[@"mode"] ?: _settings[@"mode"],
+        @"owner" : _owner,
+        @"automatic" : @(_automatic),
+        @"triggers" : _matches,
+        @"following" : @(_following),
+        @"tasks" : _tasks.publicRows,
+        @"agentInput" : [_settings[@"observe"] boolValue] ? @"enabled" : @"disabled",
+        @"releaseIn" : @(_pendingRelease),
+        @"secondsLeft" : last[@"remaining"] ?: @(-1),
+        @"lid" : s[@"lid"] ?: @(-1),
+        @"battery" : s[@"battery"] ?: @(-1),
+        @"ac" : power ?: NSNull.null,
+        @"batteryC" : s[@"batteryC"] ?: @(-1),
+        @"thermal" : s[@"thermal"] ?: @(-1),
+        @"closedSeconds" : last[@"closedSeconds"] ?: @0,
+        @"recoveryPending" : @(pending),
+        @"reason" : reason,
+        @"warning" : [last[@"warning"] length] > 0 ? @YES : @NO
+    };
 }
 - (NSDictionary *)command:(NSDictionary *)r {
     NSString *op = r[@"op"];
@@ -312,7 +343,6 @@ static NSArray *loadTimeline(void) {
         }
         _automatic = NO;
         _matches = @[];
-        triggerActive = NO;
         return [self begin:r owner:@"manual"];
     }
     if ([op isEqual:@"follow"])
@@ -425,7 +455,6 @@ static NSArray *loadTimeline(void) {
         if (!expected || [event[@"warning"] length] || [event[@"pending"] boolValue]) {
             _automatic = NO;
             _matches = @[];
-            triggerActive = NO;
             [_tasks cancelLeases];
         }
         [self clearOwnership];
@@ -445,15 +474,18 @@ static NSArray *loadTimeline(void) {
         NSDictionary *s = hw.snapshot;
         _matches = LDMatches(_settings, LDContext(_settings, s));
         BOOL triggered = _matches.count || ([_settings[@"agents"] boolValue] && [_tasks hasFreshWork]);
-        if (!link.busy && triggered && !triggerActive && !LDCheck(s, YES)) {
+        // Evaluate the current condition, not just its rising edge. A match
+        // first seen while locked or stopping must be checked again on return.
+        if (!link.busy && triggered && [s[@"lid"] isEqual:@0] && [s[@"login"] isEqual:@(LDUnlocked)] &&
+            [s[@"active"] boolValue] && (![_settings[@"acOnly"] boolValue] || [s[@"ac"] isEqual:@YES])) {
             NSDictionary *reply = [self begin:@{} owner:@"rules"];
             if (![reply[@"ok"] boolValue]) {
+                [self append:@"refused" source:@"rules" reason:reply[@"error"]];
                 _automatic = NO;
                 _matches = @[];
             } else
                 [self append:@"trigger" source:@"rules" reason:nil];
         }
-        triggerActive = triggered;
     }
     if (!link.busy || link.stopping || [_owner isEqual:@"manual"] || [_owner isEqual:@"none"])
         return;
