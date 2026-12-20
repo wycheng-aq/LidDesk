@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>LidDesk</title>
+<style nonce="__NONCE__">
+:root{color-scheme:light dark;--bg:#f3f4f1;--card:#fff;--ink:#202624;--muted:#636b68;--line:#dfe4e0;--accent:#066e60;--wash:#e1f2ea;--sun:#ba5603;--dim:#ebedea;--error:#ac4328}
+@media(prefers-color-scheme:dark){:root{--bg:#131615;--card:#1f2423;--ink:#f1f6f5;--muted:#a6b1ae;--line:#343b38;--accent:#76dcc0;--wash:#163d32;--sun:#ffae50;--dim:#2f3331;--error:#ffab8d}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+main{width:min(100%,470px);margin:auto;padding:clamp(22px,6vh,54px) 20px max(22px,env(safe-area-inset-bottom))}
+header,.logo,.row,.foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.logo{font-size:21px;letter-spacing:-.6px;font-weight:700}
+svg{color:var(--sun)}
+#readonly{font-size:12px;font-weight:600;padding:5px 11px;border-radius:1em;background:var(--dim);color:var(--muted)}
+section,.card{margin-top:20px}
+.card{background:var(--card);border:1px solid var(--line);padding:20px;border-radius:22px}
+h1{font-size:clamp(26px,7.8vw,34px);margin:10px 0 3px;letter-spacing:-1px;line-height:1.18}
+p{font-size:14px;color:var(--muted);margin:8px 0}
+form{margin:24px 0 4px}
+label{font-size:13px;font-weight:600}
+input,button{display:block;width:100%;border-radius:13px;border:1px solid var(--line);min-height:52px;text-align:center;font:inherit}
+input{background:var(--bg);font:500 22px/1 ui-monospace,monospace;letter-spacing:.12em;margin:6px 0 12px}
+button{font-weight:650;color:var(--card);background:var(--accent);cursor:pointer}
+button:disabled{opacity:.5}
+#live{font-size:12px;text-transform:uppercase;font-weight:650;color:var(--muted);letter-spacing:.7px;display:flex;align-items:center;gap:7px}
+#live:before{content:"";background:currentColor;width:8px;height:8px;border-radius:50%}
+.success #live{color:var(--accent)}
+.success .hero{background:var(--wash);border-color:transparent}
+.row{margin-top:20px;padding-top:14px;border-top:1px solid var(--line);font-size:14px}
+#duration{font-variant-numeric:tabular-nums}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.metrics .card{margin:0;padding:16px}
+small{color:var(--muted);display:block;font-size:13px}
+strong{font-size:26px;letter-spacing:-.7px;font-variant-numeric:tabular-nums}
+#jobs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px;text-align:center}
+#jobs div+div{border-left:1px solid var(--line)}
+#warning,#error{color:var(--error);font-weight:550}
+.foot{margin:16px 2px;color:var(--muted);font-size:12px}
+#hint{margin:22px 4px;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<header><div class="logo"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+<g stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M3 23h26M16 4v3M4 17h2m20 0h2M7 8l2 2m14 0 2-2"/></g>
+<path d="M9 19a7 7 0 1 1 14 0Z" fill="currentColor"/><path d="M5 26h22l-3 2H8Z" fill="currentColor"/></svg>LidDesk</div><span id="readonly"></span></header>
+<section id="pair" class="card" hidden>
+<h1 id="pairtitle"></h1>
+<p id="help"></p>
+<form>
+<label id="label" for="pin"></label>
+<input id="pin" name="pin" type="text" inputmode="numeric" maxlength="11" autocomplete="off" required placeholder="••••• •••••" pattern="[0-9]{5} ?[0-9]{5}">
+<button id="submit" type="submit"></button>
+</form>
+<p id="error" role="alert"></p>
+</section>
+<section id="view" hidden>
+<div class="card hero">
+<div id="live"></div>
+<h1 id="phase" aria-live="polite"></h1>
+<p id="mode"></p>
+<div class="row"><span id="lid"></span><b id="duration"></b></div>
+</div>
+<div class="metrics">
+<div class="card"><small id="batteryLabel"></small><strong id="battery"></strong><small id="power"></small></div>
+<div class="card"><small id="tempLabel"></small><strong id="temperature"></strong><small id="tempNote"></small></div>
+</div>
+<div class="card" id="jobs">
+<div><strong id="working"></strong><small id="workingLabel"></small></div>
+<div><strong id="waiting"></strong><small id="waitingLabel"></small></div>
+<div><strong id="unknown"></strong><small id="unknownLabel"></small></div>
+</div>
+<p id="warning" role="alert"></p>
+<div class="foot"><span id="updated"></span><span id="expires"></span></div>
+</section>
+<p id="hint"></p>
+</main>
+<script nonce="__NONCE__">
+"use strict";
+const zh=navigator.language.toLowerCase().startsWith("zh");
+if(zh)document.documentElement.lang="zh-Hans";
+const t=(en,cn)=>zh?cn:en;
+const el=id=>document.getElementById(id);
+const txt=(id,v)=>{el(id).textContent=v};
+const labels={
+ readonly:["Read only","只读"], pairtitle:["Pair with your Mac","连接你的 Mac"],
+ help:["First compare the certificate fingerprint with the one shown in Terminal. If you can’t verify it, stop here.","先核对手机证书指纹和 Mac 终端里的指纹。无法核对时请停止配对。"],
+ label:["Single-use code on your Mac","输入 Mac 上的一次性配对码"],submit:["View status","查看状态"],
+ hint:["Keep your Mac on a ventilated desk, never in a bag. This page cannot control your Mac.","请把 Mac 放在通风桌面上，切勿放入包中。此页没有远程控制功能。"],
+ batteryLabel:["Battery","电量"],tempLabel:["Temperature","温度"],tempNote:["Battery sensor","电池传感器"],
+ workingLabel:["Working","工作中"],waitingLabel:["Waiting","待操作"],unknownLabel:["Unknown","未知"]};
+for(const [key,v] of Object.entries(labels))txt(key,t(...v));
+const phases={starting:["Starting","开启中"],armed:["Session ready","会话就绪"],closing:["Checking lid","检查合盖状态"],closed:["Lid closed","已合盖"],restoring:["Restoring","恢复中"],waiting:["Waiting for unlock","等待解锁"],stopping:["Stopping","停止中"],off:["Session off","会话已结束"],offline:["Mac app offline","主程序未连接"]};
+const modes={desktop:["Desktop · May remain unlocked","桌面交互 · 合盖时可能仍解锁"],background:["Background · Lock requested on close","后台工作 · 合盖请求锁屏"],open:["Lid open only · Ends on close","仅开盖 · 合盖后结束"]};
+const clock=s=>[Math.floor(s/3600),Math.floor(s/60)%60,Math.floor(s%60)].map(x=>String(x).padStart(2,"0")).join(":");
+let timer,paired=false,last=0,polling=false;
+function render(d){
+ el("pair").hidden=true;el("view").hidden=false;
+ const fresh=d.phase!=="offline" && d.phase!=="disconnected";
+ el("view").classList.toggle("success",fresh && d.ready && !d.warning);
+ txt("live",fresh?t("Connected","已连接"):t("Unavailable","不可用"));
+ txt("phase",t(...(phases[d.phase]||["Connection lost","连接已中断"])));
+ txt("mode",fresh?(modes[d.mode]?t(...modes[d.mode]):"") : t("Status unavailable. Check the Mac.","无法读取状态，请检查 Mac。"));
+ txt("lid",d.lid===1?t("Closed for","本次合盖时长"):d.lid===0?t("Lid open","盖子已打开"):t("Lid unknown","盖子状态未知"));
+ txt("duration",d.lid===1 && d.closedSeconds!=null?clock(d.closedSeconds):"—");
+ txt("battery",d.battery!=null?d.battery+"%":"—");
+ txt("power",d.ac==null?"—":d.ac?t("Plugged in","已接电"):t("On battery","使用电池"));
+ txt("temperature",d.batteryC==null?"—":d.batteryC.toFixed(1)+"°C");
+ for(const k of ["working","waiting","unknown"])txt(k,d[k]??"—");
+ txt("warning",d.warning?t("Check recovery on your Mac.","请在 Mac 上检查恢复情况。"):"");
+ txt("updated",fresh?t("Updated ","更新于 ")+new Date().toLocaleTimeString():"");
+ txt("expires",d.expiresIn?t("View ends in ","页面剩余 ")+clock(d.expiresIn):"");
+}
+async function getStatus(){
+ if(polling)return;
+ polling=true;clearTimeout(timer);
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6500);
+ try{
+  const r=await fetch("/status",{cache:"no-store",signal:controller.signal});
+  if(r.status===401&&!paired){el("pair").hidden=false;el("view").hidden=true;return}
+  if(!r.ok)throw Error();
+  const d=await r.json();
+  paired=true;last=Date.now();render(d);
+ }catch{render({phase:"disconnected"})}
+ finally{clearTimeout(timeout);polling=false;if(el("pair").hidden&&!document.hidden)timer=setTimeout(getStatus,4000)}
+}
+document.querySelector("form").addEventListener("submit",async e=>{
+ e.preventDefault();el("submit").disabled=true;txt("error","");
+ const body=el("pin").value.replaceAll(" ","");el("pin").value="";
+ try{
+  const r=await fetch("/pair",{method:"POST",headers:{"X-LidDesk":"pair"},body});
+  if(!r.ok)throw Error();
+  paired=true;await getStatus();
+ }catch{txt("error",t("Pairing failed. Check the code or restart the view on the Mac.","配对失败。请核对配对码，或在 Mac 上重新开启查看页。"))}
+ finally{el("submit").disabled=false}
+});
+document.addEventListener("visibilitychange",()=>{
+ clearTimeout(timer);
+ if(!document.hidden&&el("pair").hidden){
+  if(Date.now()-last>9000)render({phase:"disconnected"});
+  getStatus()
+ }
+});
+getStatus();
+</script>
+</body>
+</html>

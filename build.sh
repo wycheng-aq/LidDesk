@@ -18,8 +18,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>LidDesk</string>
 <key>CFBundleName</key><string>LidDesk</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.9.0</string>
-<key>CFBundleVersion</key><string>13</string>
+<key>CFBundleShortVersionString</key><string>0.10.0</string>
+<key>CFBundleVersion</key><string>14</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleIconFile</key><string>LidDesk</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
@@ -41,8 +41,8 @@ cat > "$widget/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>LidControl</string>
 <key>CFBundleDisplayName</key><string>LidDesk</string>
 <key>CFBundlePackageType</key><string>XPC!</string>
-<key>CFBundleShortVersionString</key><string>0.9.0</string>
-<key>CFBundleVersion</key><string>13</string>
+<key>CFBundleShortVersionString</key><string>0.10.0</string>
+<key>CFBundleVersion</key><string>14</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
@@ -66,9 +66,14 @@ for file in Sources/*.m Common/*.m; do
 done
 swiftc -warnings-as-errors -target arm64-apple-macosx26.0 -parse-as-library Control/Reload.swift \
     -framework Cocoa -framework IOKit -framework CoreGraphics \
-    -framework UniformTypeIdentifiers "$@" -o .build/LidDesk.bin
+    -framework UniformTypeIdentifiers -framework CoreWLAN -framework CoreAudio "$@" -o .build/LidDesk.bin
 mv .build/LidDesk.bin "$app/Contents/MacOS/LidDesk"
 copy_localizations "$app"
+mkdir -p "$app/Contents/Resources/liddesk" "$app/Contents/Resources/Agent"
+cp Agent/Integration.html "$app/Contents/Resources/"
+cp -R Agent/liddesk "$app/Contents/Resources/Agent/"
+cp bin/liddesk Tools/Agent/*.py Tools/Agent/phone.html "$app/Contents/Resources/liddesk"/
+chmod 755 "$app/Contents/Resources/liddesk"/liddesk
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 
@@ -82,8 +87,8 @@ cat > "$control/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>LidDesk Switch</string>
 <key>CFBundleDisplayName</key><string>LidDesk Switch</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.9.0</string>
-<key>CFBundleVersion</key><string>13</string>
+<key>CFBundleShortVersionString</key><string>0.10.0</string>
+<key>CFBundleVersion</key><string>14</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleIconFile</key><string>Switch</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>

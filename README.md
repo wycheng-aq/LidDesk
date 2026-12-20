@@ -1,10 +1,10 @@
 <p align="center"><img src="assets/LidDesk.png" width="132" height="132" alt="A sunrise above a closed MacBook"></p>
 <h1 align="center">LidDesk</h1>
 <p align="center"><strong>Close the lid. Can your agent still click?</strong></p>
-<p align="center">macOS 26 · Apple silicon · v0.9.0 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center">macOS 26 · Apple silicon · v0.10.0 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
 <p align="center"><a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk">Repository</a> · <a href="LICENSE">MIT</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
-**LidDesk keeps the MacBook desktop available to screen-based agents with the lid closed.** Turn it on in Control Center. The backlight goes dark while the desktop keeps rendering. No external monitor, admin password or session timer.
+**LidDesk keeps the MacBook desktop available to screen-based agents with the lid closed.** Turn it on in Control Center. The backlight goes dark while the desktop keeps rendering. No external monitor or admin password. The timer is off by default.
 
 Try it with an agent that can already use your Mac. After the lid has been closed for 30 seconds, LidDesk reveals a new six-digit code. Can your agent read it, type it back and click **Verify**? [Run the test](#verify).
 
@@ -18,6 +18,29 @@ Try it with an agent that can already use your Mac. After the lid has been close
   </picture><br>
   <sub>LidDesk status panel with simulated data · <a href="assets/en-light.png">Light</a> / <a href="assets/en-dark.png">Dark</a></sub>
 </p>
+
+## Keep just the work you choose awake
+
+Opening the app starts a continuous manual session by default. No routine pop-ups or countdown. Open **Modules & History** from the menu bar to change the behavior.
+
+| Goal | Try this |
+| --- | --- |
+| Keep a GUI agent working | Choose **Desktop**, then [verify input](#verify) |
+| Build or export behind a lock | **Background** requests a lock on close and lets the screen sleep |
+| Work with the lid up | **Lid open** prevents idle system sleep and ends at lid close |
+| Release after a job | [Run a command, watch a PID, or connect local Codex and Claude Code hooks](Agent/) |
+| Start on a condition | AC, a remote terminal login, an app, Wi-Fi on AC, daily hours, or an external volume |
+| Limit power use and inspect stops | Set a battery budget, require AC or add a timer. Check or clear the local timeline |
+| Act on lid changes | Optional chime, mute on supported outputs, or a named Shortcut |
+| Check from your phone | [Temporary read-only view](Agent/), explicitly started and paired |
+
+<p align="center">
+  <img src="assets/modules-en.png" width="456" alt="Session and power limits">
+  <img src="assets/phone-en.png" width="166" alt="Simulated read-only phone status">
+  <br><sub>Simulated data · <a href="Docs/Modules.md">Scope and limits across 33 public use cases</a></sub>
+</p>
+
+Changes to session controls and lid actions apply to the next session. Automation is off at launch. Any selected trigger can match. A manual stop or safety stop disarms it. **After release, macOS decides when to sleep.**
 
 ## Test any setup
 
@@ -36,10 +59,10 @@ git clone https://github.com/wycheng-aq/LidDesk.git
 cd LidDesk
 sh build.sh
 python3 Tests/validate_bundle.py
-.build/LidDesk.app/Contents/MacOS/LidDesk --status
+./bin/liddesk doctor
 ```
 
-The last command only reads state. Look for `"preflight":"ok"` and `"pending":false` before starting. To install, copy `.build/LidDesk.app` into `~/Applications` and open it. **Opening the app starts a session** if checks pass. The separate LidDesk Switch app is optional.
+The last command only reads state. With other sessions off, look for `"canStart":true` before starting. To install, copy `.build/LidDesk.app` into `~/Applications` and open it. **Opening the app starts a session** if checks pass. The separate LidDesk Switch app is optional.
 
 ## One switch, no countdown
 
@@ -51,7 +74,7 @@ Sessions stop at 30% battery or below, at a battery temperature of 40°C or abov
 
 ## Appearance and language
 
-Choose **Appearance → System, Light or Dark** from the menu bar, or use the picker at the bottom of the status panel. The setting applies to both windows immediately and persists across launches.
+Choose **Appearance → System, Light or Dark** from the menu bar, or use the picker at the bottom of the status panel. The setting applies to all app windows immediately and persists across launches.
 
 LidDesk follows macOS language preferences and includes English and Simplified Chinese. To override the language for LidDesk, use **System Settings → General → Language & Region → Applications**. Quit and reopen the app after ending your session. Control Center uses the system language. Diagnostic JSON retains its original message values across languages.
 
@@ -74,6 +97,7 @@ An earlier build passed a 43-second physical trial on one M2 MacBook with macOS 
 If the screen stays dark, open the lid, raise brightness and press **Control–Command–Q** if the desktop is unlocked. Quit other sleep utilities. Use **Recover Interrupted Session…** in the menu bar if a recovery record remains. Restart the Mac if normal behavior does not return.
 
 - After building, run `python3 Tests/localization.py` and `sh Tests/appearance.sh` to check both languages and render previews with simulated data.
+- `sh Tests/verify.sh` builds and runs the full simulated suite, including 100 synthetic task traces and a loopback HTTPS test. It neither controls the real lid nor installs hooks.
 - `sh test.sh` runs isolated tests with a simulated device, including repeated lid cycles, manual stop, thermal limits and worker failures.
 - `python3 Tests/validate_bundle.py` checks signatures, extension entitlements and intent metadata. The other live test scripts can change real power state. Read their headers before running them.
 - [Device.m](Sources/Device.m) uses private brightness and lock APIs and an IOKit lid override. An OS update can break these calls. [Session.m](Sources/Session.m) handles checks and rollback. [Link.m](Sources/Link.m) supervises the worker. [Control.swift](Widget/Control.swift) implements the toggle.

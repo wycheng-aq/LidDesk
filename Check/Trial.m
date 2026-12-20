@@ -4,7 +4,7 @@
 @implementation LDTrial {
     double closedAt, previous, reopenedAt;
     NSDictionary *first, *onClose;
-    BOOL hasSample, missed, online, powerChanged;
+    BOOL hasSample, missed, online, powerChanged, powerUnknown;
 }
 - (void)interrupt {
     if (_closed) {
@@ -42,7 +42,7 @@
         _closed = YES;
         closedAt = now;
         _code = nil;
-        _accepted = powerChanged = NO;
+        _accepted = powerChanged = powerUnknown = NO;
         _interrupted = !first || gap || missed || ![first[@"online"] isEqual:@1] ||
                        ![first[@"active"] isEqual:@YES] || ![first[@"locked"] isEqual:@NO];
         online = YES;
@@ -56,6 +56,8 @@
         online = NO;
         _code = nil;
     }
+    if (![s[@"ac"] isEqual:@0] && ![s[@"ac"] isEqual:@1])
+        powerUnknown = YES;
     if (![s[@"ac"] isEqual:onClose[@"ac"]])
         powerChanged = YES;
     _elapsed = MAX(0, (NSInteger)(now - closedAt));
@@ -76,14 +78,17 @@
 - (void)finish:(NSDictionary *)s {
     BOOL battery = [s[@"battery"] intValue] > 0 && [s[@"battery"] intValue] <= 100 &&
                    [onClose[@"battery"] intValue] > 0 && [onClose[@"battery"] intValue] <= 100;
+    if (![s[@"ac"] isEqual:@0] && ![s[@"ac"] isEqual:@1])
+        powerUnknown = YES;
     BOOL changed = powerChanged || ![onClose[@"ac"] isEqual:s[@"ac"]];
     NSDictionary *f = @{
         @"model" : LDModel(),
         @"macOS" : LDSystemVersion(),
         @"version" : LDVersion(),
-        @"power" : changed     ? @"mixed"
-        : [s[@"ac"] boolValue] ? @"ac"
-                               : @"battery",
+        @"power" : powerUnknown ? @"unknown"
+        : changed               ? @"mixed"
+        : [s[@"ac"] boolValue]  ? @"ac"
+                                : @"battery",
         @"closedSeconds" : @(_elapsed),
         @"drop" : battery ? @([onClose[@"battery"] intValue] - [s[@"battery"] intValue]) : NSNull.null
     };

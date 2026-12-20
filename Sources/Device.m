@@ -1,4 +1,8 @@
 #import "Device.h"
+#ifndef LD_TEST
+#import <CoreAudio/CoreAudio.h>
+#import <CommonCrypto/CommonDigest.h>
+#endif
 #import <IOKit/IOMessage.h>
 #import <IOKit/pwr_mgt/IOPM.h>
 #import <IOKit/pwr_mgt/IOPMLib.h>
@@ -104,6 +108,46 @@ static void lidEvent(void *refcon, io_service_t service, natural_t type, void *a
     handler(((uintptr_t)arg & kClamshellStateBit) != 0);
 }
 
+#ifndef LD_TEST
+// Only touch a settable, output-wide mute flag. Resolve the default device
+// again before every write. No device name or raw UID goes in the journal.
+static const AudioObjectPropertyAddress muteProperty = {
+    kAudioDevicePropertyMute, kAudioDevicePropertyScopeOutput, kAudioObjectPropertyElementMain};
+static NSDictionary *readOutput(AudioDeviceID *out) {
+    AudioObjectPropertyAddress p = {kAudioHardwarePropertyDefaultOutputDevice,
+                                    kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+    AudioDeviceID device = kAudioObjectUnknown;
+    UInt32 n = sizeof(device);
+    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &p, 0, NULL, &n, &device) != noErr ||
+        !device || n != sizeof(device))
+        return nil;
+    Boolean canWrite = false;
+    if (AudioObjectIsPropertySettable(device, &muteProperty, &canWrite) != noErr || !canWrite)
+        return nil;
+    UInt32 muted = 0;
+    n = sizeof(muted);
+    if (AudioObjectGetPropertyData(device, &muteProperty, 0, NULL, &n, &muted) != noErr ||
+        n != sizeof(muted))
+        return nil;
+    p.mSelector = kAudioDevicePropertyDeviceUID;
+    CFStringRef raw = NULL;
+    n = sizeof(raw);
+    if (AudioObjectGetPropertyData(device, &p, 0, NULL, &n, &raw) != noErr || !raw)
+        return nil;
+    NSString *uid = CFBridgingRelease(raw);
+    NSData *data = [uid dataUsingEncoding:NSUTF8StringEncoding];
+    if (!data.length)
+        return nil;
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(data.bytes, (CC_LONG)data.length, digest);
+    if (out)
+        *out = device;
+    return @{
+        @"device" : [[NSData dataWithBytes:digest length:sizeof(digest)] base64EncodedStringWithOptions:0],
+        @"muted" : @(muted != 0)
+    };
+}
+#endif
 @implementation LDDevice {
     io_service_t root, battery;
     IOPMAssertionID systemAssertion, displayAssertion;
@@ -192,9 +236,15 @@ static void lidEvent(void *refcon, io_service_t service, natural_t type, void *a
     if (requestLock)
         requestLock();
 }
-- (BOOL)beginAssertions {
+- (BOOL)beginSystemAssertion {
     if (IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep, kIOPMAssertionLevelOn,
-                                    CFSTR("LidDesk • active session"), &systemAssertion) != kIOReturnSuccess)
+                                    CFSTR("LidDesk • active session"),
+                                    &systemAssertion) != kIOReturnSuccess)
+        return NO;
+    return YES;
+}
+- (BOOL)beginAssertions {
+    if (![self beginSystemAssertion])
         return NO;
     if (IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep, kIOPMAssertionLevelOn,
                                     CFSTR("LidDesk • built-in display"),
@@ -236,6 +286,7 @@ static void lidEvent(void *refcon, io_service_t service, natural_t type, void *a
                 break;
             }
     BOOL visible = panel && CGDisplayIsActive(panel) && !CGDisplayIsAsleep(panel);
+    NSNumber *ac = number(battery, CFSTR("ExternalConnected"));
     NSInteger bat = (number(battery, CFSTR("CurrentCapacity")) ?: @(-1)).integerValue;
     NSInteger batteryTemp = (number(battery, CFSTR("Temperature")) ?: @(-1)).integerValue;
     NSInteger disabled = (number(root, CFSTR("SleepDisabled")) ?: @(-1)).integerValue;
@@ -243,7 +294,8 @@ static void lidEvent(void *refcon, io_service_t service, natural_t type, void *a
         @"lid" : @(self.lid),
         @"login" : @(self.login),
         @"battery" : @(bat),
-        @"ac" : @(number(battery, CFSTR("ExternalConnected")).boolValue),
+        @"ac" : @(ac.boolValue),
+        @"acKnown" : @(ac != nil),
         @"batteryC" : @(batteryTemp / 100.0),
         @"thermal" : @(NSProcessInfo.processInfo.thermalState),
         @"sleepDisabled" : @(disabled),
@@ -254,7 +306,40 @@ static void lidEvent(void *refcon, io_service_t service, natural_t type, void *a
         @"height" : @(panel ? CGDisplayPixelsHigh(panel) : 0),
         @"brightness" : @([self brightness:panel]),
         @"interfaces" : @(requestLock && getLevel && setLevel),
-        @"os" : @(NSProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+        @"os" : @(NSProcessInfo.processInfo.operatingSystemVersion.majorVersion),
+        @"idle" : @(CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState,
+                                                           kCGAnyInputEventType))
     };
+}
+- (NSDictionary *)audioOutput {
+#ifdef LD_TEST
+    return nil;
+#else
+    return readOutput(NULL);
+#endif
+}
+- (BOOL)setMuted:(BOOL)muted matching:(NSString *)identity {
+#ifdef LD_TEST
+    return NO;
+#else
+    AudioDeviceID device = kAudioObjectUnknown;
+    NSDictionary *state = readOutput(&device);
+    if (!state || ![state[@"device"] isEqual:identity])
+        return NO;
+    if ([state[@"muted"] boolValue] == muted)
+        return YES;
+    UInt32 value = muted;
+    if (AudioObjectSetPropertyData(device, &muteProperty, 0, NULL, sizeof(value), &value) != noErr)
+        return NO;
+    for (int i = 0; i < 4; i++) {
+        usleep(25000);
+        NSDictionary *current = readOutput(NULL);
+        if (![current[@"device"] isEqual:identity])
+            return NO;
+        if ([current[@"muted"] boolValue] == muted)
+            return YES;
+    }
+    return NO;
+#endif
 }
 @end

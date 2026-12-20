@@ -64,6 +64,11 @@ int main(int argc, char **argv) {
             CHECK(![t submit:code sample:s.copy now:mode == 5 ? 44 : 33]);
             CHECK(!t.accepted);
         }
+        s[@"ac"] = @(-1);
+        LDTrial *unknown = simulate(s);
+        s[@"lid"] = @0;
+        [unknown sample:s now:33];
+        CHECK([unknown.report[@"power"] isEqual:@"unknown"]);
         NSString *uuid = NSUUID.UUID.UUIDString;
         NSDictionary *v = @{@"token" : uuid, @"screen" : @7, @"at" : @199, @"closedSeconds" : @32};
         NSMutableDictionary *last = [@{

@@ -13,15 +13,15 @@ cat > "$p/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>LidDesk Check</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
-<key>CFBundleShortVersionString</key><string>0.9.0</string>
-<key>CFBundleVersion</key><string>13</string>
+<key>CFBundleShortVersionString</key><string>0.10.0</string>
+<key>CFBundleVersion</key><string>14</string>
 <key>CFBundleIconFile</key><string>LidDesk</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 </dict></plist>
 PLIST
 cp -R Resources/*.lproj "$p/Resources/"
 cp LICENSE "$p/Resources/"
-if [ -f .build/LidDesk.icns ]; then cp .build/LidDesk.icns "$p/Resources/"; fi
+if [ -f .build/LidDesk.app/Contents/Resources/LidDesk.icns ]; then cp .build/LidDesk.app/Contents/Resources/LidDesk.icns "$p/Resources/"; fi
 clang -Wall -Wextra -Werror -Wno-unused-parameter -fobjc-arc -O2 -arch arm64 -mmacosx-version-min=26.0 \
     -ICommon -framework Cocoa -framework IOKit -framework CoreGraphics -framework UniformTypeIdentifiers \
     Common/Cards.m Common/Report.m Check/Trial.m Check/main.m -o .build/Check.bin

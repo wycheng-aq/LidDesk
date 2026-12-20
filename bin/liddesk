@@ -1,0 +1,8 @@
+#!/bin/sh
+# A symlink to the installed launcher also works. Keep bytecode out of signed resources.
+set -eu
+base="$(/usr/bin/python3 -I -B -c 'import os,sys;print(os.path.dirname(os.path.realpath(sys.argv[1])))' "$0")"
+if [ -f "$base/cli.py" ]; then
+    exec /usr/bin/python3 -I -B "$base/cli.py" "$@"
+fi
+exec /usr/bin/python3 -I -B "$base/../.build/LidDesk.app/Contents/Resources/liddesk/cli.py" "$@"

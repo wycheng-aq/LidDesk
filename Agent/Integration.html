@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>LidDesk · Setup / 接入指南</title>
+<style>
+:root{color-scheme:light dark;--paper:#f4f5f2;--ink:#182424;--muted:#536161;--surface:#fff;--rule:#dee4e0;--accent:#046958;--soft:#dfefe7;--warn:#944916;--code:#192524}
+@media(prefers-color-scheme:dark){:root{--paper:#151716;--ink:#f2f6f5;--muted:#afbdb8;--surface:#202523;--rule:#38423e;--accent:#7ee1c5;--soft:#173a30;--warn:#ffbc80;--code:#0f1514}}
+*{box-sizing:border-box}
+html[lang=en] [lang=zh-Hans],html[lang=zh-Hans] [lang=en]{display:none}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.65 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+main{width:min(844px,100%);margin:auto;padding:32px 20px 55px}
+header,nav,.head,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between}
+.brand{font-size:24px;font-weight:730;letter-spacing:-.7px;display:flex;align-items:center;gap:10px}
+svg{color:var(--warn)}
+a{color:var(--accent);text-underline-offset:3px}
+nav{font-size:14px;gap:9px;margin:20px 0}
+nav a,button{color:var(--accent);padding:6px 13px;border-radius:18px;background:var(--soft);text-decoration:none;border:0;font-family:inherit;font-size:14px;line-height:1.5;font-weight:600}
+button{cursor:pointer}
+button:hover,nav a:hover{filter:brightness(.93)}
+h1{letter-spacing:-1.1px;font-size:clamp(29px,4vw,44px);line-height:1.24;margin:35px 0 10px}
+h2{letter-spacing:-.4px;font-size:22px;line-height:1.35;margin:0}
+h3{font-size:17px;margin:22px 0 6px}
+p{margin:10px 0}
+section{padding:clamp(18px,4vw,30px);border:1px solid var(--rule);background:var(--surface);border-radius:20px;margin:14px 0;scroll-margin-top:20px}
+span.num{color:var(--accent);font:600 14px ui-monospace,monospace;letter-spacing:1px}
+code,kbd,pre{font:14px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace}
+code{overflow-wrap:anywhere;color:var(--accent)}
+pre{color:#e8f9f1;padding:16px 18px;margin:13px 0;background:var(--code);border-radius:12px;overflow-wrap:anywhere;white-space:pre-wrap;tab-size:2}
+li{padding:3px 0}
+ol,ul{margin:12px 0;padding-left:22px}
+.note,.lead,footer{color:var(--muted)}
+.note,footer{font-size:14px}
+.warn{color:var(--warn);font-weight:580}
+footer{margin:23px 0}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><svg width="34" height="34" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+<g stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M3 23h26M16 4v3M4 17h2m20 0h2M7 8l2 2m14 0 2-2"/></g>
+<path d="M9 19a7 7 0 1 1 14 0Z" fill="currentColor"/><path d="M5 26h22l-3 2H8Z" fill="currentColor"/></svg>LidDesk</div>
+<button type="button" id="language"><span lang="en">简体中文</span><span lang="zh-Hans">English</span></button></header>
+<h1 lang="en">Keep a job running on your Mac.</h1>
+<h1 lang="zh-Hans">让 Mac 跟着任务运行</h1>
+<p class="lead" lang="en">Start with one command. Agent hooks and the phone view are optional. This local guide never runs commands, changes settings or contacts a server.</p>
+<p class="lead" lang="zh-Hans">只跑一项任务，用命令行就够了。Agent 接入与手机查看都是可选项。这份本地指南不会自动执行命令、修改设置或联网。</p>
+<nav>
+<a href="#start"><span lang="en">Start here</span><span lang="zh-Hans">开始</span></a>
+<a href="#job"><span lang="en">One job</span><span lang="zh-Hans">单个任务</span></a>
+<a href="#hooks">Hooks</a><a href="#mcp">MCP &amp; Skill</a>
+<a href="#phone"><span lang="en">Phone</span><span lang="zh-Hans">手机查看</span></a>
+</nav>
+<section id="start">
+<div class="head"><span class="num">01</span><h2 lang="en">Check readiness</h2><h2 lang="zh-Hans">先看设备状态</h2></div>
+<p lang="en">Use Terminal on your Mac. The bundled command uses <code>/usr/bin/python3</code> from the Apple Command Line Tools. Define the variable again in each new shell. These checks leave the session untouched.</p>
+<p lang="zh-Hans">在 Mac 的终端执行。命令行依赖 Apple 命令行工具的 <code>/usr/bin/python3</code>。换一个终端窗口需要重新设置变量。以下检查不会改变会话。</p>
+<pre><span id="path">LD="$HOME/Applications/LidDesk.app/Contents/Resources/liddesk/liddesk"</span>
+"$LD" doctor
+"$LD" status</pre>
+<p lang="en">An open session has a recovery record. Check <code>status</code> for its mode and <code>ready</code>. To start a new one, first check <code>doctor</code> for <code>canStart</code>. A failed check needs attention on your Mac.</p>
+<p lang="zh-Hans">已开启的会话会占用恢复记录。用 <code>status</code> 查看当前模式和 <code>ready</code>。尚未开启时看 <code>doctor</code> 的 <code>canStart</code>，若为假，先检查未满足的条件。</p>
+<p class="warn" lang="en">Stay nearby. Use a ventilated desk. Never place an active Mac in a bag. Desktop mode can keep the account unlocked.</p>
+<p class="warn" lang="zh-Hans">请在通风桌面上使用并留在附近。不要把保活状态的 Mac 放进包中。桌面交互模式可能让账户保持解锁。</p>
+</section>
+<section id="job">
+<div class="head"><span class="num">02</span><h2 lang="en">Hold while a command runs</h2><h2 lang="zh-Hans">只为一项任务保活</h2></div>
+<p lang="en">With the current session off, try a short background job. Replace the example command after <code>--</code> with your build or export command. The background mode requests a lock on closing and allows the screen to sleep.</p>
+<p lang="zh-Hans">先结束手动会话，再试一次短暂的后台任务。将 <code>--</code> 后的示例替换为编译或导出命令。后台模式在合盖时请求锁屏，允许显示器休眠。</p>
+<pre>"$LD" run --mode background -- /bin/sleep 20</pre>
+<p lang="en">Already running a job? Replace <code>12345</code> with its process ID. Stopping the watcher leaves that process running. Omit <code>--mode</code> to share the current session. A new job starts in background mode by default.</p>
+<p lang="zh-Hans">任务已经开始？将 <code>12345</code> 换成它的进程号。停止跟随不会结束原进程。省略 <code>--mode</code> 可沿用已有会话，新开启的任务默认后台模式。</p>
+<pre>"$LD" watch 12345</pre>
+<p class="note" lang="en">The last job releases its hold. A manual session stays on. The Mac decides when to sleep. The default task limit is four hours. Battery, heat, device and manual stops can release a hold earlier.</p>
+<p class="note" lang="zh-Hans">最后一项任务结束后释放任务保活。手动开启的会话继续运行。实际何时休眠由系统决定。任务默认上限四小时，保护条件与手动停止仍优先。</p>
+</section>
+<section id="hooks">
+<div class="head"><span class="num">03</span><h2 lang="en">Connect agent events</h2><h2 lang="zh-Hans">接收 Agent 事件</h2></div>
+<p lang="en">Use the relevant command to print a local configuration fragment. Review it and merge only the LidDesk entries. Keep a backup. Never replace an existing hooks list blindly.</p>
+<p lang="zh-Hans">选用对应命令，打印本机配置片段。先备份，确认内容后只合并 LidDesk 的条目，保留原有的 Hooks。</p>
+<pre>"$LD" config codex
+"$LD" config claude</pre>
+<div lang="en">
+<ol>
+<li>Local <a href="https://developers.openai.com/codex/hooks/">Codex</a> reads <code>$CODEX_HOME/hooks.json</code>, usually <code>~/.codex/hooks.json</code>. <a href="https://code.claude.com/docs/en/hooks">Claude Code</a> can read <code>~/.claude/settings.json</code>. Check the supported events and trust settings in your installed version. Use one configuration layer.</li>
+<li>Open <b>Modules &amp; History → Tasks</b>, enable event input and save. The app must be running. Send a small test request in your client and check that the task appears. Hooks return no approval decisions.</li>
+<li>For a currently active session choose <b>Finish with tasks</b> while a job is running. For future sessions enable <b>Hold while agents work</b>, save, stop the current session and enable automation on the Triggers tab. Any other selected trigger can also hold the Mac.</li>
+</ol>
+<p>Hook completion gets a 120-second grace period. New activity cancels the countdown. Waiting times out after 15 minutes. Missing signals become unknown after 30 minutes and expire five minutes later. An individual tracked turn has a four-hour safety limit.</p>
+<p class="note">To disconnect, stop automation, turn off event input, save, and remove only the matching LidDesk entries. Events stay local. The adapter accepts hook payloads in memory and forwards only state, source and hashed identifiers. No prompts or paths are kept in the timeline.</p>
+</div>
+<div lang="zh-Hans">
+<ol>
+<li>本地 <a href="https://developers.openai.com/codex/hooks/">Codex</a> 读取 <code>$CODEX_HOME/hooks.json</code>，通常是 <code>~/.codex/hooks.json</code>。<a href="https://code.claude.com/docs/en/hooks">Claude Code</a> 可用 <code>~/.claude/settings.json</code>。请核对客户端版本支持的事件及信任设置，只在一处添加。</li>
+<li>进入「模块与记录 → 任务」，勾选读取本地事件并保存。保持主程序运行。在客户端发一次测试请求，观察任务是否出现。接入器不参与审批。</li>
+<li>已经在运行的会话可以点「跟随当前任务」。希望以后自动触发时，勾选「任务运行时自动保活」并保存，关闭当前会话，再到「条件」开启自动化。其他已选条件也能独立维持会话。</li>
+</ol>
+<p>收到完成事件后观察 120 秒，新任务会取消倒计时。等待输入最多 15 分钟，30 分钟没有信号会显示未知，再过 5 分钟按失联处理。每项连续跟踪的任务最长 4 小时。</p>
+<p class="note">断开时先停止自动化，关闭事件读取并保存，然后只移除对应的 LidDesk 配置。接入器在内存里读取本地事件，只转交状态、来源和经散列的标识。时间线不保存提示词或文件路径。</p>
+</div>
+</section>
+<section id="mcp">
+<div class="head"><span class="num">04</span><h2 lang="en">Let an agent request one hold</h2><h2 lang="zh-Hans">让 Agent 单独申请保活</h2></div>
+<pre>"$LD" config mcp</pre>
+<p lang="en">The example uses a JSON client. For a TOML client use the printed command and arguments in the client’s stdio server settings. The four tools check status, read a redacted report, acquire a timed hold and release a hold owned by that server. The agent cannot run arbitrary commands through MCP. Share <code>Agent/liddesk/SKILL.md</code> from the project as a skill if supported.</p>
+<p lang="zh-Hans">示例采用 JSON。使用 TOML 的客户端可把输出的命令和参数填入其 stdio 服务器设置。四个工具分别查看状态、读取脱敏报告、申请限时保活和释放本连接的请求。MCP 没有任意命令入口。支持 Skill 的客户端还可使用仓库里的 <code>Agent/liddesk/SKILL.md</code>。</p>
+</section>
+<section id="phone">
+<div class="head"><span class="num">05</span><h2 lang="en">Watch from a phone</h2><h2 lang="zh-Hans">用手机查看进度</h2></div>
+<p lang="en">Use a trusted private network only. Replace this address with your Mac’s private IPv4 address. The listener runs in the foreground. macOS may ask you to allow local connections.</p>
+<p lang="zh-Hans">仅在可信私有网络使用。把示例地址替换成这台 Mac 的局域网 IPv4 地址。服务在终端前台运行。macOS 可能询问是否允许局域网连接。</p>
+<pre>"$LD" phone --bind 192.168.1.23 --minutes 15</pre>
+<p lang="en">Open the printed HTTPS address on one phone. Compare the certificate’s entire SHA-256 fingerprint with the Terminal value before pairing. If you cannot verify it, stop. Never install a trust profile. Enter the single-use code. Close the listener at any time with <kbd>Control-C</kbd>.</p>
+<p lang="zh-Hans">在一部手机上打开终端显示的 HTTPS 地址。配对前核对手机证书和终端里的完整 SHA-256 指纹。如果无法核对，停止使用。不要安装信任描述文件。输入一次性配对码即可查看。随时回到终端按 <kbd>Control-C</kbd> 停止。</p>
+<p class="note" lang="en">The page only shows session state, lid, power, battery temperature and job counts. No remote controls. Pairing expires after six wrong attempts. A session lasts up to 60 minutes.</p>
+<p class="note" lang="zh-Hans">页面只读会话、盖子、电量、电源、电池温度和任务数。没有远程控制。连续六次配对失败后停止，单次开放最长 60 分钟。</p>
+</section>
+<footer><a href="https://github.com/wycheng-aq/LidDesk">LidDesk</a> · <a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk/blob/main/LICENSE">MIT</a></footer>
+</main>
+<script>
+const root=document.documentElement;
+root.lang=navigator.language.toLowerCase().startsWith("zh")?"zh-Hans":"en";
+document.getElementById("language").onclick=()=>{root.lang=root.lang==="en"?"zh-Hans":"en"};
+if(location.protocol==="file:"&&location.pathname.endsWith(".app/Contents/Resources/Integration.html")){
+ const path=decodeURIComponent(new URL("liddesk/liddesk",location.href).pathname);
+ if(!/[\x00-\x1f]/.test(path))document.getElementById("path").textContent="LD='"+path.replaceAll("'","'\\''")+"'";
+}
+</script>
+</body>
+</html>

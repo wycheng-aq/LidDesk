@@ -16,7 +16,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 clang -Wall -Wextra -Werror -Wno-unused-parameter -fobjc-arc -DLD_TEST -ISources -ICommon \
-    -framework Cocoa -framework IOKit -framework CoreGraphics -framework UniformTypeIdentifiers Common/*.m \
+    -framework Cocoa -framework IOKit -framework CoreGraphics -framework UniformTypeIdentifiers -framework CoreWLAN Common/*.m \
     Sources/*.m Tests/Scenario.m -o "$app/Contents/MacOS/LidDeskLab"
 mkdir -p "$app/Contents/Resources"
 cp -R Resources/*.lproj "$app/Contents/Resources/"

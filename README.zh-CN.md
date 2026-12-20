@@ -1,10 +1,10 @@
 <p align="center"><img src="assets/LidDesk.png" width="132" height="132" alt="合拢的笔记本上方露出太阳"></p>
 <h1 align="center">LidDesk</h1>
 <p align="center"><strong>合上 MacBook，Agent 还能点击吗？</strong></p>
-<p align="center">macOS 26 · Apple silicon · v0.9.0 · 实验版<br><a href="README.md">English</a> · 简体中文</p>
+<p align="center">macOS 26 · Apple silicon · v0.10.0 · 实验版<br><a href="README.md">English</a> · 简体中文</p>
 <p align="center"><a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk">项目仓库</a> · <a href="LICENSE">MIT</a> · <a href="CONTRIBUTING.md#zh">参与开发</a></p>
 
-**LidDesk 让桌面 Agent 在 MacBook 合盖后继续读屏和点击。** 在控制中心打开开关，合盖后背光调到零，桌面继续渲染。无需外接显示器、管理员密码或倒计时。
+**LidDesk 让桌面 Agent 在 MacBook 合盖后继续读屏和点击。** 在控制中心打开开关，合盖后背光调到零，桌面继续渲染。无需外接显示器或管理员密码，默认没有倒计时。
 
 用一个已经能操作桌面的 Agent 做个实验。合盖满 30 秒后，LidDesk 才会生成新的六位数。它能读出来、填进去，再点「验证」吗？[试一次](#verify)。
 
@@ -18,6 +18,29 @@
   </picture><br>
   <sub>LidDesk 状态窗口，使用模拟数据 · <a href="assets/zh-Hans-light.png">浅色</a> / <a href="assets/zh-Hans-dark.png">深色</a></sub>
 </p>
+
+## 只为手头的工作保活
+
+手动开启时默认常开。没有例行弹窗或倒计时。进入菜单栏的 **「模块与记录」**，按需选择其他行为。
+
+| 想完成的事 | 入口 |
+| --- | --- |
+| 合盖后让 Agent 继续操作桌面 | 「会话 → 桌面交互」，再做一次下方的[输入验证](#verify) |
+| 合盖跑编译或导出，尽量保持锁屏 | 选择「后台工作」，合盖后请求锁屏并允许显示器休眠 |
+| 只在开盖时阻止空闲睡眠 | 选择「仅开盖」，合盖后会话结束 |
+| 在任务结束后停止保活 | [跟随命令、已有进程，或接入 Codex 与 Claude Code](Agent/README.md#zh) |
+| 按条件自动开始或停止 | 「条件」支持接电、远程终端登录、应用、接电时的 Wi-Fi、每日时段和外接卷 |
+| 限制耗电，查看停止原因 | 「会话」可设电量预算、仅接电、时长与输入空闲限制。「时间线」可清空或关闭 |
+| 合盖静音或运行自己的快捷指令 | 「动作」默认关闭。仅对支持静音开关的输出设备尝试恢复 |
+| 在手机上查看任务 | [临时只读页面](Agent/README.md#zh)，需要主动启动并在本地配对 |
+
+<p align="center">
+  <img src="assets/modules-zh-Hans.png" width="456" alt="会话与限制设置">
+  <img src="assets/phone-zh-Hans.png" width="200" alt="手机只读页的模拟数据">
+  <br><sub>模拟界面 · <a href="Docs/Modules.md">33 个公开场景的逐项对照与限制</a></sub>
+</p>
+
+设置中的会话模式与动作从下一次会话开始生效。自动化每次启动都需要手动启用。任一已选条件满足即可触发。手动停止或触发保护会停用自动化。**停止保活后，是否立即休眠仍由 macOS 决定。**
 
 ## 独立测试器与结果卡
 
@@ -36,14 +59,14 @@ git clone https://github.com/wycheng-aq/LidDesk.git
 cd LidDesk
 sh build.sh
 python3 Tests/validate_bundle.py
-.build/LidDesk.app/Contents/MacOS/LidDesk --status
+./bin/liddesk doctor
 ```
 
-最后一条命令只读取状态。先确认 `"preflight":"ok"` 且 `"pending":false`，然后把 `.build/LidDesk.app` 复制到 `~/Applications` 并打开。**打开应用后会自动检查并尝试开启保活。** 兼容旧入口的 LidDesk Switch 可选装。
+最后一条命令只读取状态。未运行其他会话时先确认 `"canStart":true`，然后把 `.build/LidDesk.app` 复制到 `~/Applications` 并打开。**打开应用后会自动检查并尝试开启保活。** 兼容旧入口的 LidDesk Switch 可选装。
 
 ## 外观与语言
 
-从菜单栏的「外观」或主窗口底部选择「跟随系统」「浅色」「深色」。主窗口和交互验证窗口会立即切换，下次启动时保留你的选择。
+从菜单栏的「外观」或主窗口底部选择「跟随系统」「浅色」「深色」。应用窗口会立即切换，下次启动时保留你的选择。
 
 支持简体中文和英文，默认跟随 macOS。可在「系统设置 → 通用 → 语言与地区 → 应用程序」中为 LidDesk 单独指定语言。先结束会话，退出后重新打开即可。控制中心使用系统语言。诊断 JSON 保留原始消息，切换语言不改变记录。
 
@@ -74,6 +97,7 @@ python3 Tests/validate_bundle.py
 若屏幕仍然很暗，开盖后按调亮键。桌面未锁定时请按 **Control–Command–Q**。退出其他防休眠工具。如果仍有待恢复记录，从菜单栏选择「恢复中断的会话…」。无法恢复时请重启 Mac。
 
 - 编译后可运行 `python3 Tests/localization.py` 和 `sh Tests/appearance.sh` 检查翻译，并使用模拟数据生成两种语言的深浅色界面预览。
+- `sh Tests/verify.sh` 从构建开始运行完整模拟验证，包括 100 组合成任务回放和本机回环 HTTPS 测试。不会改动实际保活或安装 Hooks。
 - `sh test.sh` 在独立临时目录使用模拟设备，测试连续开合、手动停止、温度保护和进程故障。
 - `python3 Tests/validate_bundle.py` 检查签名、扩展权限及操作描述。其他实机测试脚本可能改变电源状态，运行前请先阅读文件开头的说明。
 - [Device.m](Sources/Device.m) 使用私有亮度、锁屏接口和 IOKit 合盖控制，系统更新可能令其失效。[Session.m](Sources/Session.m) 负责检查和恢复，[Link.m](Sources/Link.m) 负责进程监控，[Control.swift](Widget/Control.swift) 实现控制中心开关。

@@ -9,6 +9,10 @@ int LDProbe(void);
 - (void)start:(int)duration;
 // Only interactive sessions can resume. Probes and recovery are one-shot.
 - (void)startTimed:(int)duration device:(LDDevice *)device;
+- (void)startTimed:(int)duration device:(LDDevice *)device policy:(NSDictionary *)policy;
+- (void)stopWithReason:(char)reason;
+@property(readonly) BOOL stopping;
+@property BOOL jobActive;
 - (void)restorePending;
 - (void)update;
 - (void)stop;

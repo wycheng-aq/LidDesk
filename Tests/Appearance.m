@@ -3,7 +3,13 @@
 #error Only for the appearance test
 #endif
 #import "App.m"
-#define REQUIRE(expr) do { if (!(expr)) { NSLog(@"Failed: %s", #expr); abort(); } } while (0)
+#define REQUIRE(expr)                                                                                      \
+    do {                                                                                                   \
+        if (!(expr)) {                                                                                     \
+            NSLog(@"Failed: %s", #expr);                                                                   \
+            abort();                                                                                       \
+        }                                                                                                  \
+    } while (0)
 #import "Fake.h"
 
 LDDevice *LDTestDevice(void) { return [Fake new]; }
@@ -11,7 +17,9 @@ LDDevice *LDTestDevice(void) { return [Fake new]; }
 @interface PreviewLink : LDLink
 @end
 @implementation PreviewLink
-- (BOOL)busy { return YES; }
+- (BOOL)busy {
+    return YES;
+}
 @end
 
 static void render(NSWindow *window, NSString *path) {
@@ -43,8 +51,28 @@ int main(int argc, char **argv) {
         [controller buildPanel];
         [controller buildTest];
         [controller resetChallenge:NO];
-        [controller setValue:[PreviewLink new] forKey:@"link"];
-        [controller receive:@{@"state":@"armed", @"message":@"可合盖 · 仅限通风桌面"}];
+        PreviewLink *link = [PreviewLink new];
+        [controller setValue:link forKey:@"link"];
+        LDCoordinator *model = [[LDCoordinator alloc] initWithLink:link device:f];
+        [controller setValue:model forKey:@"coordinator"];
+        [model eraseHistory];
+        [model.tasks acquire:@"run" seconds:3600 now:LDTime()];
+        [model.tasks observe:@{
+            @"event" : @"start",
+            @"session" : @"00000000000000000000000000000000",
+            @"source" : @"codex"
+        }
+                         now:LDTime()];
+        LDHub *hub = [[LDHub alloc] initWithCoordinator:model];
+        NSDictionary *fields = [hub valueForKey:@"fields"];
+        [(NSButton *)fields[@"agents"] performClick:nil];
+        REQUIRE([(NSButton *)fields[@"observe"] state] == NSControlStateValueOn);
+        [(NSButton *)fields[@"mute"] performClick:nil];
+        [(NSButton *)fields[@"sound"] performClick:nil];
+        REQUIRE([(NSButton *)fields[@"mute"] state] == NSControlStateValueOff);
+        [(NSButton *)fields[@"sound"] performClick:nil];
+        [hub.window.contentView layoutSubtreeIfNeeded];
+        [controller receive:@{@"state" : @"armed", @"message" : @"可合盖 · 仅限通风桌面"}];
         NSPopUpButton *picker = [controller valueForKey:@"appearancePicker"];
         NSWindow *panel = [controller valueForKey:@"panel"];
         NSWindow *test = [controller valueForKey:@"testWindow"];
@@ -58,6 +86,11 @@ int main(int argc, char **argv) {
             NSString *out = [prefix stringByAppendingString:mode == LDLight ? @"-light" : @"-dark"];
             render(panel, [out stringByAppendingString:@".png"]);
             render(test, [out stringByAppendingString:@"-test.png"]);
+            for (NSInteger i = 0; i < 5; i++) {
+                [hub selectPage:i];
+                [hub.window.contentView setNeedsDisplay:YES];
+                render(hub.window, [out stringByAppendingFormat:@"-hub%ld.png", (long)i]);
+            }
         }
         NSMenuItem *system = [NSMenuItem new];
         system.tag = LDSystem;

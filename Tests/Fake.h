@@ -59,6 +59,21 @@
     _s[@"brightness"] = @(level);
     return YES;
 }
+- (NSDictionary *)audioOutput {
+    return _s[@"audio"] ? @{@"device" : _s[@"audio"], @"muted" : _s[@"muted"] ?: @NO} : nil;
+}
+- (BOOL)setMuted:(BOOL)muted matching:(NSString *)identity {
+    if (![_s[@"audio"] isEqual:identity])
+        return NO;
+    REQUIRE([LDRead(LDPending)[@"muteDevice"] isEqual:identity]);
+    [_calls addObject:muted ? @"mute" : @"unmute"];
+    _s[@"muted"] = @(muted);
+    return YES;
+}
+- (BOOL)beginSystemAssertion {
+    [_calls addObject:@"system-only"];
+    return !_failIdle;
+}
 - (BOOL)beginAssertions {
     [_calls addObject:@"assert"];
     if (_race)

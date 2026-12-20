@@ -41,6 +41,15 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
                                                      event:^(NSDictionary *e) {
                                                          post(e);
                                                      }];
+    NSString *options = NSProcessInfo.processInfo.environment[@"LIDDESK_WORKER_OPTIONS"];
+    if (!recover && options) {
+        id p = [NSJSONSerialization JSONObjectWithData:[options dataUsingEncoding:NSUTF8StringEncoding]
+                                               options:0
+                                                 error:nil];
+        if (![p isKindOfClass:NSDictionary.class])
+            return fail(@"不支持的会话配置");
+        session.policy = p;
+    }
     if (recover)
         [session recover:LDRead(LDPending)];
     else {
@@ -61,12 +70,15 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
                 if (stopSignal || n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR) ||
                     getppid() != owner)
                     [session stop:@"主程序退出或连接中断"];
-                else if (n > 0 && memchr(bytes, 'Q', n))
-                    [session stop:@"手动结束"];
+                else if (n > 0 && bytes[n - 1] != '.' && bytes[n - 1] != '+')
+                    [session stop:LDStopReason(bytes[n - 1])];
                 else if (now - beat > 6)
                     [session stop:@"主程序响应超时"];
-                else
+                else {
+                    if (n > 0 && bytes[n - 1] == '+')
+                        [session noteWork:now];
                     [session tick:now];
+                }
                 if (session.running)
                     CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, true);
             }
@@ -92,6 +104,8 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
     NSNumber *originalPanel;
     double resumeDeadline, waitReport, openSince;
     BOOL waiting;
+    char stopReason;
+    NSDictionary *sessionPolicy;
 }
 - (instancetype)initWithEvent:(LDEvent)event {
     if ((self = [super init])) {
@@ -118,6 +132,12 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
     if (!restore && resumeDevice && isfinite(resumeDeadline))
         [args addObject:@(resumeDeadline).stringValue];
     worker.arguments = args;
+    NSMutableDictionary *env = NSProcessInfo.processInfo.environment.mutableCopy;
+    [env removeObjectForKey:@"LIDDESK_WORKER_OPTIONS"];
+    if (!restore && sessionPolicy)
+        env[@"LIDDESK_WORKER_OPTIONS"] = [[NSString alloc] initWithData:LDJSON(sessionPolicy)
+                                                               encoding:NSUTF8StringEncoding];
+    worker.environment = env;
     worker.standardInput = to;
     worker.standardOutput = from;
     readHandle = from.fileHandleForReading;
@@ -147,8 +167,19 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
     [self startTimed:duration device:nil];
 }
 - (void)startTimed:(int)duration device:(LDDevice *)device {
+    [self startTimed:duration device:device policy:nil];
+}
+- (void)startTimed:(int)duration device:(LDDevice *)device policy:(NSDictionary *)policy {
     if (self.busy)
         return;
+    // Keep shortcut names in the controller. Only pass worker policy to the child.
+    if (policy) {
+        NSMutableDictionary *workerPolicy = [policy mutableCopy];
+        [workerPolicy removeObjectsForKeys:@[ @"openShortcut", @"closeShortcut", @"sound" ]];
+        sessionPolicy = workerPolicy.copy;
+    } else
+        sessionPolicy = nil;
+    stopReason = 'Q';
     resumeDevice = device;
     resumeDeadline = duration == LDContinuous ? INFINITY : LDTime() + duration;
     _token = NSUUID.UUID.UUIDString;
@@ -166,7 +197,14 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
     resumeDevice = nil;
     [self launch:0 recover:YES];
 }
+- (BOOL)stopping {
+    return stopping;
+}
 - (void)stop {
+    [self stopWithReason:'Q'];
+}
+- (void)stopWithReason:(char)reason {
+    stopReason = reason;
     if (waiting) {
         stopping = YES;
         return;
@@ -174,7 +212,7 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
     if (!worker || recovering || stopping)
         return;
     stopping = YES;
-    if (write(writeHandle.fileDescriptor, "Q", 1) != 1)
+    if (write(writeHandle.fileDescriptor, &reason, 1) != 1)
         [worker terminate];
 }
 - (void)drain {
@@ -220,12 +258,12 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
 }
 - (void)waitForUnlock:(double)now {
     if (stopping || now >= resumeDeadline) {
-        [self finishWaiting:stopping ? @"手动结束" : @"计时结束"];
+        [self finishWaiting:stopping ? LDStopReason(stopReason) : @"计时结束"];
         return;
     }
     int remaining = isinf(resumeDeadline) ? LDContinuous : (int)ceil(resumeDeadline - now);
     NSDictionary *s = resumeDevice.snapshot;
-    NSString *problem = LDCheckResume(s, originalPanel);
+    NSString *problem = LDCheckResume(s, originalPanel) ?: LDPolicyIssue(s, sessionPolicy);
     if (problem || LDRead(LDPending)) {
         [self finishWaiting:problem ?: @"存在其他会话或待恢复记录"];
         return;
@@ -254,6 +292,8 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
         waitReport = now;
         callback(@{
             @"state" : @"waiting",
+            @"reopened" : @([finalEvent[@"reopenedCleanly"] boolValue]),
+            @"device" : s,
             @"token" : _token,
             @"remaining" : @(remaining),
             @"message" : @"保活已暂停 · 开盖解锁后恢复"
@@ -271,7 +311,7 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
     double now = LDTime();
     if (worker.running) {
         if (now - lastBeat >= 0.75 && !stopping && !recovering) {
-            write(writeHandle.fileDescriptor, ".", 1);
+            write(writeHandle.fileDescriptor, _jobActive ? "+" : ".", 1);
             lastBeat = now;
         }
         if (now - lastReply > 9) {
@@ -299,8 +339,8 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
         return;
     }
     if (resumeDevice && !recovering && !stopping && !r && now < resumeDeadline &&
-        [finalEvent[@"token"] isEqual:_token] && ([finalEvent[@"reopenedCleanly"] boolValue] ||
-        [finalEvent[@"pausedForLock"] boolValue])) {
+        [finalEvent[@"token"] isEqual:_token] &&
+        ([finalEvent[@"reopenedCleanly"] boolValue] || [finalEvent[@"pausedForLock"] boolValue])) {
         originalPanel = finalEvent[@"panel"];
         waiting = YES;
         waitReport = openSince = 0;

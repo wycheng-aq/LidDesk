@@ -6,6 +6,41 @@
 NSString *const LDPending = @"pending.json";
 NSString *const LDLast = @"last.json";
 
+// Fixed limits travel with the worker and survive lock / unlock cycles.
+// The absolute battery threshold is computed once, never reset by reopening.
+NSString *LDPolicyIssue(NSDictionary *s, NSDictionary *p) {
+    if (!p)
+        return nil;
+    if (![p isKindOfClass:NSDictionary.class] ||
+        ![@[ @"desktop", @"background", @"open" ] containsObject:p[@"mode"]] ||
+        (p[@"mute"] && ![p[@"mute"] isKindOfClass:NSNumber.class]) ||
+        ![p[@"acOnly"] isKindOfClass:NSNumber.class] || ![p[@"floor"] isKindOfClass:NSNumber.class] ||
+        [p[@"floor"] intValue] < 30 || [p[@"floor"] intValue] > 100 ||
+        ![p[@"idle"] isKindOfClass:NSNumber.class] || [p[@"idle"] intValue] < 0 ||
+        [p[@"idle"] intValue] > 86400)
+        return @"不支持的会话配置";
+    if ([p[@"acOnly"] boolValue] && (![s[@"ac"] isEqual:@YES] || [s[@"acKnown"] isEqual:@NO]))
+        return @"本次会话仅限接电";
+    if ([s[@"battery"] intValue] <= [p[@"floor"] intValue] && [p[@"floor"] intValue] > 30)
+        return @"本次电量预算已用完";
+    return nil;
+}
+NSString *LDStopReason(char reason) {
+    switch (reason) {
+    case 'T':
+        return @"任务已结束";
+    case 'A':
+        return @"已退出自动保活条件";
+    case 'W':
+        return @"任务等待超时";
+    case 'U':
+        return @"任务信号中断";
+    case 'L':
+        return @"超过会话上限";
+    default:
+        return @"手动结束";
+    }
+}
 static NSString *checkHardware(NSDictionary *s, BOOL starting, BOOL allowLock) {
     if (![s[@"os"] isEqual:@26])
         return @"当前实验仅支持 macOS 26";
@@ -43,6 +78,34 @@ NSString *LDCheckResume(NSDictionary *s, NSNumber *panel) {
     return checkHardware(s, NO, YES);
 }
 
+// Read-only startup audit. No device handles, screen IDs, paths or session tokens.
+NSDictionary *LDReadiness(NSDictionary *s, NSDictionary *pending) {
+    BOOL blocked = pending && !LDStalePending(pending);
+    BOOL single = [s[@"online"] isEqual:@1] && [s[@"active"] boolValue] && [s[@"screen"] intValue] > 0;
+    double light = [s[@"brightness"] doubleValue];
+    NSDictionary *checks = @{
+        @"macOS26" : @([s[@"os"] isEqual:@26]),
+        @"interfaces" : @([s[@"interfaces"] boolValue]),
+        @"sleepEnabled" : @([s[@"sleepDisabled"] isEqual:@0]),
+        @"lidOpen" : @([s[@"lid"] isEqual:@0]),
+        @"unlocked" : @([s[@"login"] isEqual:@(LDUnlocked)]),
+        @"oneBuiltin" : @(single),
+        @"brightness" : (light > 0 && light <= 1 ? @YES : @NO),
+        @"charge" : ([s[@"battery"] intValue] > 30 && [s[@"battery"] intValue] <= 100 ? @YES : @NO),
+        @"batteryTemperature" :
+            ([s[@"batteryC"] doubleValue] > 0 && [s[@"batteryC"] doubleValue] < 40 ? @YES : @NO),
+        @"thermal" : @([s[@"thermal"] isEqual:@(NSProcessInfoThermalStateNominal)]),
+        @"noSessionRecord" : blocked ? @NO : @YES
+    };
+    return @{
+        @"ok" : @YES,
+        @"model" : LDModel(),
+        @"macOS" : LDSystemVersion(),
+        @"version" : LDVersion(),
+        @"canStart" : (!blocked && !LDCheck(s, YES) && ![checks.allValues containsObject:@NO] ? @YES : @NO),
+        @"checks" : checks
+    };
+}
 BOOL LDValidRecord(NSDictionary *r) {
     if (![r[@"token"] isKindOfClass:NSString.class] || ![[NSUUID alloc] initWithUUIDString:r[@"token"]] ||
         ![r[@"boot"] isKindOfClass:NSString.class] || ![[NSUUID alloc] initWithUUIDString:r[@"boot"]])
@@ -71,12 +134,13 @@ BOOL LDStalePending(NSDictionary *record) {
 
 BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, double now) {
     double age = now - [event[@"sampleTime"] doubleValue];
-    return token.length && [event[@"token"] isEqual:token] && [event[@"state"] isEqual:@"closed"] &&
-           [event[@"ready"] boolValue] && [event[@"closedSeconds"] integerValue] >= 30 &&
-           ([event[@"remaining"] integerValue] > 0 || [event[@"remaining"] integerValue] == LDContinuous) && age >= 0 && age < 2 && [s[@"lid"] isEqual:@1] &&
-           [s[@"active"] boolValue] && [s[@"online"] isEqual:@1] &&
-           [s[@"screen"] isEqual:event[@"device"][@"screen"]] && [s[@"screen"] intValue] > 0 &&
-           s[@"brightness"] && [s[@"brightness"] doubleValue] >= 0 &&
+    return ![event[@"mode"] isEqual:@"background"] && token.length && [event[@"token"] isEqual:token] &&
+           [event[@"state"] isEqual:@"closed"] && [event[@"ready"] boolValue] &&
+           [event[@"closedSeconds"] integerValue] >= 30 &&
+           ([event[@"remaining"] integerValue] > 0 || [event[@"remaining"] integerValue] == LDContinuous) &&
+           age >= 0 && age < 2 && [s[@"lid"] isEqual:@1] && [s[@"active"] boolValue] &&
+           [s[@"online"] isEqual:@1] && [s[@"screen"] isEqual:event[@"device"][@"screen"]] &&
+           [s[@"screen"] intValue] > 0 && s[@"brightness"] && [s[@"brightness"] doubleValue] >= 0 &&
            [s[@"brightness"] doubleValue] <= 0.005 && !LDCheck(s, NO);
 }
 
@@ -90,7 +154,9 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     BOOL asserted, override, dimmed, sawClose, sawReopen, normalReopen;
     NSMutableDictionary *journal;
     NSDictionary *latest, *closeSnapshot;
-    BOOL sampleGap, displayLost, powerChanged;
+    BOOL sampleGap, displayLost, powerChanged, powerUnknown;
+    BOOL background, openOnly, lockRequested, wasReady, muteMissed;
+    double idleStart;
 }
 - (instancetype)initWithDevice:(LDDevice *)device token:(NSString *)t event:(LDEvent)event {
     if ((self = [super init])) {
@@ -103,6 +169,7 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
 - (void)send:(NSString *)state message:(NSString *)message now:(double)now {
     lastEvent = now;
     NSMutableDictionary *out = [@{
+        @"mode" : _policy[@"mode"] ?: @"desktop",
         @"state" : state,
         @"message" : message,
         @"token" : token,
@@ -131,7 +198,7 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
         return NO;
     if (seconds == LDContinuous)
         limit = INFINITY;
-    else if (seconds < 1 || seconds > 1800 || !isfinite(limit) || limit <= now)
+    else if (seconds < 1 || seconds > LDMaxSession || !isfinite(limit) || limit <= now)
         return [self refuse:@"计时超出范围"];
     NSDictionary *old = LDRead(LDPending);
     if (old) {
@@ -143,7 +210,10 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
             return [self refuse:@"无法归档上次启动的记录"];
     }
     latest = hw.snapshot;
-    NSString *error = LDCheck(latest, YES);
+    NSString *error = LDCheck(latest, YES) ?: LDPolicyIssue(latest, _policy);
+    background = [_policy[@"mode"] isEqual:@"background"];
+    openOnly = [_policy[@"mode"] isEqual:@"open"];
+    idleStart = now;
     if (error)
         return [self refuse:error];
     started = lastCheck = sampleAt = now;
@@ -155,7 +225,7 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
         @"boot" : LDBootID(),
         @"screen" : @(panel),
         @"level" : @(sample),
-        @"override" : @YES,
+        @"override" : @(!openOnly),
         @"dimmed" : @NO,
         @"closed" : @NO
     } mutableCopy];
@@ -172,7 +242,7 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
                 owner->sawReopen = YES;
         }])
         return [self refuse:@"无法订阅合盖通知"];
-    if (![hw beginAssertions]) {
+    if (!(background || openOnly ? [hw beginSystemAssertion] : [hw beginAssertions])) {
         [hw stopListening];
         return [self refuse:@"防空闲请求失败"];
     }
@@ -184,30 +254,67 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     }
     // Close the gap between preflight and the shared kernel write.
     NSDictionary *check = hw.snapshot;
-    error = LDCheck(check, YES);
+    error = LDCheck(check, YES) ?: LDPolicyIssue(check, _policy);
     if (error || [check[@"screen"] unsignedIntValue] != panel || sawClose || LDTime() >= deadline) {
         LDRemove(LDPending);
         [hw endAssertions];
         [hw stopListening];
         return [self refuse:error ?: @"启动过程中设备状态发生变化"];
     }
-    int rc = [hw setLidOverride:YES];
+    int rc = openOnly ? 0 : [hw setLidOverride:YES];
     if (rc) {
         LDRemove(LDPending);
         [hw endAssertions];
         [hw stopListening];
         return [self refuse:[NSString stringWithFormat:@"系统拒绝合盖控制 (0x%08x)", rc]];
     }
-    override = YES;
+    override = !openOnly;
     _running = YES;
-    [self send:@"armed" message:@"可合盖 · 仅限通风桌面" now:now];
+    [self send:@"armed" message:[self readyMessage] now:now];
     return YES;
+}
+- (NSString *)readyMessage {
+    if (openOnly)
+        return @"仅开盖 · 合盖后结束";
+    if (background)
+        return _closed ? @"已锁屏 · 后台工作中" : @"后台任务 · 合盖时请求锁屏";
+    return _ready ? @"合盖 · 内屏在线" : @"可合盖 · 仅限通风桌面";
+}
+- (void)muteIfRequested {
+    if (![_policy[@"mute"] boolValue])
+        return;
+    NSDictionary *audio = hw.audioOutput;
+    if (!audio) {
+        muteMissed = YES;
+        return;
+    }
+    if ([audio[@"muted"] boolValue])
+        return;
+    // Write intent first, so worker recovery can undo a completed write.
+    journal[@"muteDevice"] = audio[@"device"];
+    if (!LDWrite(LDPending, journal)) {
+        [journal removeObjectForKey:@"muteDevice"];
+        muteMissed = YES;
+        return;
+    }
+    if (![hw setMuted:YES matching:audio[@"device"]])
+        muteMissed = YES;
+}
+- (void)noteWork:(double)now {
+    // Extend the input-idle window only. A heartbeat cannot extend a power
+    // limit, absolute deadline, or change the selected session mode.
+    if (_running && isfinite(now) && now >= idleStart)
+        idleStart = now;
 }
 - (void)tick:(double)now {
     if (!_running)
         return;
     latest = hw.snapshot;
     NSInteger lid = [latest[@"lid"] integerValue];
+    if (openOnly && (lid == 1 || sawClose)) {
+        [self stop:@"仅开盖模式已结束"];
+        return;
+    }
     if (lid == 1 || sawClose) {
         if (!_closed) {
             _closed = YES;
@@ -220,8 +327,13 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
             }
         }
     }
-    NSString *problem = LDCheck(latest, NO);
-    if (isinf(deadline) && !_closed && lid == 0 && !LDCheckResume(latest, @(panel)) &&
+    NSString *problem = checkHardware(latest, NO, background || openOnly) ?: LDPolicyIssue(latest, _policy);
+    int idleLimit = [_policy[@"idle"] intValue];
+    if (idleLimit > 0 && !problem && now - idleStart >= idleLimit &&
+        [latest[@"idle"] doubleValue] >= idleLimit)
+        problem = @"键鼠空闲超时";
+    if (!background && !openOnly && isinf(deadline) && !_closed && lid == 0 &&
+        !LDCheckResume(latest, @(panel)) && !LDPolicyIssue(latest, _policy) &&
         ([latest[@"login"] isEqual:@(LDLocked)] || [latest[@"login"] isEqual:@(LDShielded)]))
         problem = @"锁屏暂停";
     if (!problem && _closed && (lid == 0 || sawReopen)) {
@@ -230,13 +342,43 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     }
     if (now >= deadline)
         problem = @"计时结束";
-    if (closeSnapshot && ![latest[@"ac"] isEqual:closeSnapshot[@"ac"]]) powerChanged = YES;
-    if (now - lastCheck > 3) sampleGap = YES;
+    if (closeSnapshot &&
+        (![latest[@"ac"] isKindOfClass:NSNumber.class] || [latest[@"acKnown"] isEqual:@NO]))
+        powerUnknown = YES;
+    if (closeSnapshot && ![latest[@"ac"] isEqual:closeSnapshot[@"ac"]])
+        powerChanged = YES;
+    if (now - lastCheck > 3)
+        sampleGap = YES;
     if (now - lastCheck > 6)
         problem = @"检测到睡眠或监控中断";
     lastCheck = now;
     if (problem) {
         [self stop:problem];
+        return;
+    }
+    if (background || openOnly) {
+        // A background job may run behind a confirmed lock. Never maintain a
+        // desktop assertion or change brightness in these modes.
+        if ([latest[@"screen"] intValue] && [latest[@"screen"] unsignedIntValue] != panel) {
+            [self stop:@"内屏已变化"];
+            return;
+        }
+        if (_closed && [latest[@"login"] intValue] != LDLocked) {
+            if (!lockRequested) {
+                lockRequested = YES;
+                [hw lockScreen];
+                [self send:@"closing" message:@"后台工作中 · 正在确认锁屏" now:now];
+            }
+            if (_ready || now - closeTime > 2.5)
+                [self stop:@"合盖后锁屏未确认"];
+            return;
+        }
+        if (now - lastEvent >= 1 || (_closed && !_ready)) {
+            if (_closed && !_ready)
+                [self muteIfRequested];
+            _ready = _closed;
+            [self send:_closed ? @"closed" : @"armed" message:[self readyMessage] now:now];
+        }
         return;
     }
     BOOL same = [latest[@"screen"] unsignedIntValue] == panel && [latest[@"active"] boolValue];
@@ -287,7 +429,8 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
             return;
         }
         if (!_ready && now - closeTime >= 0.5) {
-            _ready = YES;
+            [self muteIfRequested];
+            _ready = wasReady = YES;
             [self send:@"closed" message:@"合盖 · 内屏在线" now:now];
             return;
         }
@@ -306,7 +449,7 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
         return;
     _running = NO;
     _ready = NO;
-    _closed = _closed || sawClose || hw.lid == 1;
+    _closed = !openOnly && (_closed || sawClose || hw.lid == 1);
     [hw stopListening];
     double ended = LDTime();
     [self send:@"restoring" message:@"正在恢复" now:ended];
@@ -359,6 +502,13 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
         [hw endAssertions];
         asserted = NO;
     }
+    BOOL restoreAudioFailed = NO;
+    NSString *device = journal[@"muteDevice"];
+    if ([device isKindOfClass:NSString.class] && device.length > 0) {
+        restoreAudioFailed = ![hw setMuted:NO matching:device];
+        // Never unmute a different route or retry later against a changed device.
+        [journal removeObjectForKey:@"muteDevice"];
+    }
     journal[@"override"] = @(override);
     BOOL pending = override || dimmed;
     if (pending)
@@ -366,6 +516,10 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     else
         pending = !LDRemove(LDPending);
     NSMutableArray *warnings = [NSMutableArray array];
+    if (muteMissed)
+        [warnings addObject:@"此输出设备未能确认静音"];
+    if (restoreAudioFailed)
+        [warnings addObject:@"请检查原输出设备的静音状态"];
     if (_closed && !confirmed)
         [warnings addObject:@"未确认锁屏，请立即按 ⌃⌘Q"];
     if (dimmed)
@@ -375,6 +529,7 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     if (pending && !warnings.count)
         [warnings addObject:@"恢复记录未清除"];
     NSMutableDictionary *out = [@{
+        @"mode" : _policy[@"mode"] ?: @"desktop",
         @"state" : @"ended",
         @"token" : token,
         @"message" : reason,
@@ -394,12 +549,23 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     if (closeSnapshot) {
         int a = [closeSnapshot[@"battery"] intValue], b = [latest[@"battery"] intValue];
         out[@"facts"] = @{
-            @"model":LDModel(), @"macOS":LDSystemVersion(), @"version":LDVersion(),
-            @"drop":a>0 && a<=100 && b>0 && b<=100 ? @(a-b) : NSNull.null,
-            @"power":powerChanged ? @"mixed" : [closeSnapshot[@"ac"] boolValue] ? @"ac" : @"battery",
-            @"changedLight":@(changedLight), @"lightOK":@(!dimmed),
-            @"display":displayLost ? @"failed" : !dimmed && normalReopen && changedLight ? @"pass" : @"unknown",
-            @"samples":sampleGap ? @"failed" : normalReopen && ended-closeTime >= 1 ? @"pass" : @"unknown"
+            @"model" : LDModel(),
+            @"macOS" : LDSystemVersion(),
+            @"version" : LDVersion(),
+            @"drop" : a > 0 && a <= 100 && b > 0 && b <= 100 ? @(a - b) : NSNull.null,
+            @"power" : powerUnknown            ? @"unknown"
+            : powerChanged                     ? @"mixed"
+            : [closeSnapshot[@"ac"] boolValue] ? @"ac"
+                                               : @"battery",
+            @"changedLight" : @(changedLight),
+            @"lightOK" : @(!dimmed),
+            @"display" : background                                  ? @"skipped"
+            : displayLost                                            ? @"failed"
+            : wasReady && normalReopen && changedLight && !sampleGap ? @"pass"
+                                                                     : @"unknown",
+            @"samples" : sampleGap                   ? @"failed"
+            : normalReopen && ended - closeTime >= 1 ? @"pass"
+                                                     : @"unknown"
         };
     }
     if (latest)
