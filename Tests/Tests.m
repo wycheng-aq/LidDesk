@@ -155,6 +155,36 @@ static void unit(void) {
     REQUIRE([physical[@"closed"] boolValue] && [physical[@"lockConfirmed"] boolValue]);
     s = session(f);
     REQUIRE([s begin:LDContinuous now:t]);
+    f.s[@"acKnown"] = @YES;
+    f.s[@"ac"] = @YES;
+    for (NSNumber *invalid in @[ @(-1), @0, @101 ]) {
+        f.s[@"battery"] = invalid;
+        REQUIRE(LDCheck(f.snapshot, YES));
+    }
+    f.s[@"battery"] = @18;
+    REQUIRE(LDPolicyIssue(f.snapshot, @{@"mode": @"desktop", @"floor": @30, @"hasBudget": @YES,
+                                        @"acOnly": @NO, @"idle": @0}));
+    [f.s removeObjectForKey:@"acKnown"];
+    f.s[@"ac"] = @YES;
+    REQUIRE(![LDReadiness(f.snapshot, nil)[@"canStart"] boolValue]);
+    f.s[@"acKnown"] = @YES;
+    REQUIRE([LDReadiness(f.snapshot, nil)[@"canStart"] boolValue]);
+    [s tick:t + 1];
+    REQUIRE(s.running);
+    f.s[@"ac"] = @NO;
+    [s tick:t + 2];
+    REQUIRE(!s.running && !LDRead(LDPending));
+    f = [Fake new];
+    s = session(f);
+    REQUIRE([s begin:LDContinuous now:t]);
+    f.s[@"lid"] = @1;
+    [s tick:t + 1];
+    f.s[@"login"] = @(LDLocked);
+    [s tick:t + 2];
+    REQUIRE(!s.running && [s.result[@"pausedForLock"] boolValue] && !LDRead(LDPending));
+    f = [Fake new];
+    s = session(f);
+    REQUIRE([s begin:LDContinuous now:t]);
     for (int i = 1; i <= 7200; i++)
         [s tick:t + i];
     REQUIRE(s.running);

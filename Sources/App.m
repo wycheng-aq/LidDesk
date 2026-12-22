@@ -406,6 +406,8 @@ static NSString *lastStatus(void) {
         return;
     }
     [self toggle:nil];
+    if (!link.busy && notice.length)
+        [self show:nil];
 }
 - (void)syncAppearanceControls {
     LDAppearance mode = savedAppearance();
@@ -680,7 +682,7 @@ static NSString *lastStatus(void) {
     lastValue.stringValue =
         notice.length
             ? notice
-            : (busy ? LDText(@"电量 ≤ 30%、电池温度 ≥ 40°C 或系统热压力升高时停止。") : lastStatus());
+            : (busy ? LDText(@"未接电且电量 ≤ 30%、电池温度 ≥ 40°C 或系统热压力升高时停止。") : lastStatus());
     lastValue.toolTip = lastValue.stringValue;
     headline.toolTip = headline.stringValue;
     lastValue.textColor = notice.length ? NSColor.systemOrangeColor : NSColor.secondaryLabelColor;

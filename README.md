@@ -72,7 +72,7 @@ The last command only reads state. With other sessions off, look for `"canStart"
 2. **Reopen.** LidDesk requests a lock, restores brightness and releases its power assertions. The switch can remain on while protection is paused. Unlock manually and wait for **Ready to close** before closing again.
 3. **Stop.** Turn off the control, choose **End Session** or quit LidDesk. Closing the status window leaves the app running. Routine changes are silent.
 
-Sessions stop at 30% battery or below, at a battery temperature of 40°C or above, or when macOS reports elevated thermal pressure. Invalid readings, a display change or a missing heartbeat can stop a session too. These checks cannot guarantee safe operation.
+Sessions stop at 30% battery or below without confirmed external power, at a battery temperature of 40°C or above, or when macOS reports elevated thermal pressure. Invalid readings, a display change or a missing heartbeat can stop a session too. These checks cannot guarantee safe operation.
 
 ## Appearance and language
 

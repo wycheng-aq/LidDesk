@@ -41,7 +41,7 @@
 "请先退出其他合盖工具，再尝试恢复。若屏幕太暗请按调亮键；无法恢复时请重新启动 Mac。" = "Quit other sleep utilities before recovery. Turn up the brightness if needed. Restart your Mac if recovery fails.";
 "仅限通风桌面，勿放入包中。合盖时账户保持解锁。开盖会请求锁屏，手动解锁后自动恢复。" = "Use only on a ventilated desk. Never use in a bag. Your Mac stays unlocked with the lid closed. Reopening requests a lock. Unlock to resume.";
 "检查恢复…" = "Review Recovery…";
-"电量 ≤ 30%、电池温度 ≥ 40°C 或系统热压力升高时停止。" = "Stops at ≤30% battery, ≥40°C battery temperature or increased thermal pressure.";
+"未接电且电量 ≤ 30%、电池温度 ≥ 40°C 或系统热压力升高时停止。" = "Stops at ≤30% off AC, ≥40°C battery temperature or increased thermal pressure.";
 "恢复记录无法读取，请先重新启动 Mac 并检查内屏亮度。" = "Cannot read the recovery record. Restart your Mac and check display brightness.";
 "恢复中断的内屏会话？" = "Recover the interrupted session?";
 "将尝试锁屏、恢复保存的亮度并撤销合盖控制。请确保没有其他合盖工具正在运行。" = "Quit other sleep utilities first. LidDesk will try to lock the screen, restore brightness and release lid control.";
@@ -94,7 +94,7 @@
 "请先开盖" = "Open the lid first";
 "会话已锁定或不可用" = "Session locked or unavailable";
 "热压力升高或未知" = "Thermal pressure elevated or unknown";
-"电量不高于 30% 或未知" = "Battery at 30% or lower, or unavailable";
+"请接电或充至 30% 以上，并检查电量读数" = "Connect power or charge above 30%. Check battery reading.";
 "电池温度达到 40°C 或读数异常" = "Battery at 40°C or higher, or invalid reading";
 "请断开额外显示器和虚拟屏" = "Disconnect external and virtual displays";
 "没有可用的内屏" = "Built-in display unavailable";
@@ -314,3 +314,4 @@
 "查看最近任务…" = "Recent tasks…";
 "定时运行" = "Timed session";
 "等待确认" = "Checking";
+"电量不高于 30% 或未知" = "Battery at 30% or lower, or unavailable";

@@ -34,6 +34,7 @@ static NSDictionary *reasons(void) {
             @"热压力升高或未知" : @"thermal",
             @"电池温度达到 40°C 或读数异常" : @"temperature",
             @"电量不高于 30% 或未知" : @"battery",
+            @"请接电或充至 30% 以上，并检查电量读数" : @"battery",
             @"请断开额外显示器和虚拟屏" : @"display",
             @"检测到睡眠或监控中断" : @"gap",
             @"主程序响应超时" : @"timeout",
@@ -239,6 +240,7 @@ static NSArray *loadTimeline(void) {
     NSDictionary *p = @{
         @"mode" : config[@"mode"],
         @"acOnly" : config[@"acOnly"],
+        @"hasBudget" : @(budget > 0),
         @"floor" : @(budget ? MAX(30, startingBattery - budget) : 30),
         @"idle" : @(60 * [config[@"idle"] intValue]),
         @"minutes" : config[@"minutes"],

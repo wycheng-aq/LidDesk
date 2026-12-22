@@ -21,7 +21,8 @@ NSString *LDPolicyIssue(NSDictionary *s, NSDictionary *p) {
         return @"不支持的会话配置";
     if ([p[@"acOnly"] boolValue] && (![s[@"ac"] isEqual:@YES] || [s[@"acKnown"] isEqual:@NO]))
         return @"本次会话仅限接电";
-    if ([s[@"battery"] intValue] <= [p[@"floor"] intValue] && [p[@"floor"] intValue] > 30)
+    if ([s[@"battery"] intValue] <= [p[@"floor"] intValue] &&
+        ([p[@"floor"] intValue] > 30 || [p[@"hasBudget"] isEqual:@YES]))
         return @"本次电量预算已用完";
     return nil;
 }
@@ -41,6 +42,12 @@ NSString *LDStopReason(char reason) {
         return @"手动结束";
     }
 }
+// Only a confirmed external supply can substitute for the battery reserve.
+static BOOL chargeOK(NSDictionary *s) {
+    int level = [s[@"battery"] intValue];
+    return level > 0 && level <= 100 &&
+           (level > 30 || ([s[@"acKnown"] isEqual:@YES] && [s[@"ac"] isEqual:@YES]));
+}
 static NSString *checkHardware(NSDictionary *s, BOOL starting, BOOL allowLock) {
     if (![s[@"os"] isEqual:@26])
         return @"当前实验仅支持 macOS 26";
@@ -57,8 +64,8 @@ static NSString *checkHardware(NSDictionary *s, BOOL starting, BOOL allowLock) {
         return @"会话已锁定或不可用";
     if (![s[@"thermal"] isEqual:@(NSProcessInfoThermalStateNominal)])
         return @"热压力升高或未知";
-    if ([s[@"battery"] intValue] <= 30 || [s[@"battery"] intValue] > 100)
-        return @"电量不高于 30% 或未知";
+    if (!chargeOK(s))
+        return @"请接电或充至 30% 以上，并检查电量读数";
     if ([s[@"batteryC"] doubleValue] <= 0 || [s[@"batteryC"] doubleValue] >= 40)
         return @"电池温度达到 40°C 或读数异常";
     if ([s[@"online"] intValue] > 1)
@@ -91,7 +98,7 @@ NSDictionary *LDReadiness(NSDictionary *s, NSDictionary *pending) {
         @"unlocked" : @([s[@"login"] isEqual:@(LDUnlocked)]),
         @"oneBuiltin" : @(single),
         @"brightness" : (light > 0 && light <= 1 ? @YES : @NO),
-        @"charge" : ([s[@"battery"] intValue] > 30 && [s[@"battery"] intValue] <= 100 ? @YES : @NO),
+        @"charge" : @(chargeOK(s)),
         @"batteryTemperature" :
             ([s[@"batteryC"] doubleValue] > 0 && [s[@"batteryC"] doubleValue] < 40 ? @YES : @NO),
         @"thermal" : @([s[@"thermal"] isEqual:@(NSProcessInfoThermalStateNominal)]),
@@ -332,7 +339,7 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     if (idleLimit > 0 && !problem && now - idleStart >= idleLimit &&
         [latest[@"idle"] doubleValue] >= idleLimit)
         problem = @"键鼠空闲超时";
-    if (!background && !openOnly && isinf(deadline) && !_closed && lid == 0 &&
+    if (!background && !openOnly && isinf(deadline) &&
         !LDCheckResume(latest, @(panel)) && !LDPolicyIssue(latest, _policy) &&
         ([latest[@"login"] isEqual:@(LDLocked)] || [latest[@"login"] isEqual:@(LDShielded)]))
         problem = @"锁屏暂停";
@@ -535,7 +542,8 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
         @"message" : reason,
         @"closed" : @(_closed),
         @"lockConfirmed" : @(confirmed),
-        @"pausedForLock" : @(!_closed && !pending && [reason isEqual:@"锁屏暂停"]),
+        @"pausedForLock" : @(!pending && !warnings.count && (!_closed || confirmed) &&
+                             [reason isEqual:@"锁屏暂停"]),
         @"reopenedCleanly" : @(normalReopen && [reason isEqual:@"已开盖"] && confirmed && !pending &&
                                !warnings.count && ended < deadline),
         @"panel" : @(panel),
