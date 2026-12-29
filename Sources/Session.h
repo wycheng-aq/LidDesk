@@ -23,6 +23,7 @@ typedef void (^LDEvent)(NSDictionary *event);
 - (BOOL)begin:(int)seconds now:(double)now until:(double)limit;
 - (void)noteWork:(double)now;
 - (void)tick:(double)now;
+- (void)tick:(double)now willSleep:(BOOL)willSleep;
 - (void)stop:(NSString *)reason;
 - (void)recover:(NSDictionary *)record;
 @end

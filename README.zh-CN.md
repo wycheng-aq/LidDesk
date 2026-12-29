@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/LidDesk.png" width="132" height="132" alt="合拢的笔记本上方露出太阳"></p>
 <h1 align="center">LidDesk</h1>
 <p align="center"><strong>合上 MacBook，Agent 还能点击吗？</strong></p>
-<p align="center">macOS 26 · Apple silicon · v0.10.2 · 实验版<br><a href="README.md">English</a> · 简体中文</p>
+<p align="center">macOS 26 · Apple silicon · v0.10.3 · 实验版<br><a href="README.md">English</a> · 简体中文</p>
 <p align="center"><a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk">项目仓库</a> · <a href="LICENSE">MIT</a> · <a href="CONTRIBUTING.md#zh">参与开发</a></p>
 
 **LidDesk 让桌面 Agent 在 MacBook 合盖后继续读屏和点击。** 在控制中心打开开关，合盖后背光调到零，桌面继续渲染。无需外接显示器或管理员密码，默认没有倒计时。
@@ -77,6 +77,8 @@ python3 Tests/validate_bundle.py
 1. **开启**　打开控制中心 → 编辑控制项，添加 LidDesk。开启时，地平线上方的太阳变为实心。系统有时会延迟刷新，合盖前可从菜单栏选择「打开 LidDesk…」，确认显示「可合盖」。
 2. **开盖**　程序请求锁屏，恢复亮度并释放保活请求。锁屏期间开关可以保持开启，保活暂时停止。手动解锁后等待「可合盖」再次出现。
 3. **关闭**　再点一次开关，或选择「结束会话」「退出 LidDesk」。仅关闭状态窗口会保留后台运行。日常启停没有提示弹窗。
+
+手动会话在插拔电源后保持开启，原计时继续。若 macOS 在合盖时强制睡眠，LidDesk 可在确认锁屏后暂停，开盖并解锁后恢复。「仅接电」和电源相关的自动化仍按设置执行。
 
 未确认接电且电量不高于 30%、电池温度达到 40°C、系统热压力升高时会停止。传感器读数异常、显示器变化或进程失去响应也可能中止会话。这些检查无法保证运行安全。
 

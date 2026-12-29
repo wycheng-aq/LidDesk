@@ -48,6 +48,9 @@ static BOOL chargeOK(NSDictionary *s) {
     return level > 0 && level <= 100 &&
            (level > 30 || ([s[@"acKnown"] isEqual:@YES] && [s[@"ac"] isEqual:@YES]));
 }
+static NSNumber *knownPower(NSDictionary *s) {
+    return [s[@"acKnown"] isEqual:@YES] && [s[@"ac"] isKindOfClass:NSNumber.class] ? s[@"ac"] : nil;
+}
 static NSString *checkHardware(NSDictionary *s, BOOL starting, BOOL allowLock) {
     if (![s[@"os"] isEqual:@26])
         return @"当前实验仅支持 macOS 26";
@@ -164,6 +167,8 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     BOOL sampleGap, displayLost, powerChanged, powerUnknown;
     BOOL background, openOnly, lockRequested, wasReady, muteMissed;
     double idleStart;
+    NSNumber *lastPower;
+    double powerUntil, refreshAt, panelRetryUntil;
 }
 - (instancetype)initWithDevice:(LDDevice *)device token:(NSString *)t event:(LDEvent)event {
     if ((self = [super init])) {
@@ -275,6 +280,7 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
         [hw stopListening];
         return [self refuse:[NSString stringWithFormat:@"系统拒绝合盖控制 (0x%08x)", rc]];
     }
+    lastPower = knownPower(check);
     override = !openOnly;
     _running = YES;
     [self send:@"armed" message:[self readyMessage] now:now];
@@ -314,6 +320,9 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
         idleStart = now;
 }
 - (void)tick:(double)now {
+    [self tick:now willSleep:NO];
+}
+- (void)tick:(double)now willSleep:(BOOL)willSleep {
     if (!_running)
         return;
     latest = hw.snapshot;
@@ -334,12 +343,30 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
             }
         }
     }
+    // powerd shares the clamshell bit and can clear it again after the
+    // attach chime ends. Coalesce the delayed refresh across bouncing edges.
+    NSNumber *power = knownPower(latest);
+    BOOL switched = override && power && lastPower && ![power isEqual:lastPower];
+    if (power)
+        lastPower = power;
+    if (switched) {
+        // A new power profile may restore brightness. Only a previously
+        // confirmed dark panel earns a fresh set of dimming attempts.
+        if (_ready && !background)
+            dimRetries = 0;
+        refreshAt = now + 2;
+        powerUntil = now + 3;
+    }
+    BOOL transition = override && now < powerUntil;
+    BOOL samePanel = [latest[@"screen"] unsignedIntValue] == panel && [latest[@"online"] isEqual:@1];
+    BOOL panelOff = background && ![latest[@"screen"] intValue];
+    BOOL powerPause = transition && _closed && (samePanel || panelOff) && (background ? _ready : wasReady);
     NSString *problem = checkHardware(latest, NO, background || openOnly) ?: LDPolicyIssue(latest, _policy);
     int idleLimit = [_policy[@"idle"] intValue];
     if (idleLimit > 0 && !problem && now - idleStart >= idleLimit &&
         [latest[@"idle"] doubleValue] >= idleLimit)
         problem = @"键鼠空闲超时";
-    if (!background && !openOnly && isinf(deadline) &&
+    if (!background && !openOnly && (isinf(deadline) || powerPause) &&
         !LDCheckResume(latest, @(panel)) && !LDPolicyIssue(latest, _policy) &&
         ([latest[@"login"] isEqual:@(LDLocked)] || [latest[@"login"] isEqual:@(LDShielded)]))
         problem = @"锁屏暂停";
@@ -347,6 +374,8 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
         normalReopen = YES;
         problem = @"已开盖";
     }
+    if (!problem && willSleep && powerPause)
+        problem = @"锁屏暂停";
     if (now >= deadline)
         problem = @"计时结束";
     if (closeSnapshot &&
@@ -362,6 +391,18 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     if (problem) {
         [self stop:problem];
         return;
+    }
+    // Never re-arm after a stop condition, on a replacement display, or in
+    // open-only mode. The original journal and deadline remain in force.
+    if (override && (switched || (refreshAt && now >= refreshAt)) && !willSleep &&
+        (samePanel || panelOff)) {
+        if (!switched)
+            refreshAt = 0;
+        int rc = [hw setLidOverride:YES];
+        if (rc) {
+            [self stop:[NSString stringWithFormat:@"系统拒绝合盖控制 (0x%08x)", rc]];
+            return;
+        }
     }
     if (background || openOnly) {
         // A background job may run behind a confirmed lock. Never maintain a
@@ -390,6 +431,27 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     }
     BOOL same = [latest[@"screen"] unsignedIntValue] == panel && [latest[@"active"] boolValue];
     double light = [latest[@"brightness"] doubleValue];
+    // Only a known panel can ride out a brief power-related display sleep.
+    // Keep reporting "checking" until a fresh, valid sample arrives.
+    if ((transition || panelRetryUntil) && samePanel && !same && light >= 0 &&
+        (_closed ? wasReady : light > 0)) {
+        if (!panelRetryUntil) {
+            panelRetryUntil = now + 0.5;
+            if (_closed) {
+                displayLost = YES;
+                _ready = NO;
+                [self send:@"closing" message:@"正在确认内屏" now:now];
+            }
+        }
+        if (now < panelRetryUntil)
+            return;
+        if (_closed) {
+            [self stop:@"锁屏暂停"];
+            return;
+        }
+    } else {
+        panelRetryUntil = 0;
+    }
     if (!_closed) {
         if (!same || light <= 0) {
             [self stop:@"内屏连接或亮度已变化"];
@@ -436,7 +498,8 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
             return;
         }
         if (!_ready && now - closeTime >= 0.5) {
-            [self muteIfRequested];
+            if (!wasReady)
+                [self muteIfRequested];
             _ready = wasReady = YES;
             [self send:@"closed" message:@"合盖 · 内屏在线" now:now];
             return;

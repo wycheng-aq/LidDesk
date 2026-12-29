@@ -15,7 +15,8 @@
 - (NSDictionary *)snapshot {
     NSDictionary *input = LDRead(@"input.json");
     self.s[@"lid"] = @(self.lid);
-    for (NSString *key in @[ @"battery", @"batteryC", @"ac", @"idle", @"thermal", @"login", @"online" ]) {
+    for (NSString *key in @[ @"battery", @"batteryC", @"ac", @"acKnown", @"active",
+                              @"idle", @"thermal", @"login", @"online" ]) {
         if ([input[key] isKindOfClass:NSNumber.class])
             self.s[key] = input[key];
     }

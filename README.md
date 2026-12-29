@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/LidDesk.png" width="132" height="132" alt="A sunrise above a closed MacBook"></p>
 <h1 align="center">LidDesk</h1>
 <p align="center"><strong>Close the lid. Can your agent still click?</strong></p>
-<p align="center">macOS 26 · Apple silicon · v0.10.2 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center">macOS 26 · Apple silicon · v0.10.3 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
 <p align="center"><a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk">Repository</a> · <a href="LICENSE">MIT</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
 **LidDesk keeps the MacBook desktop available to screen-based agents with the lid closed.** Turn it on in Control Center. The backlight goes dark while the desktop keeps rendering. No external monitor or admin password. The timer is off by default.
@@ -71,6 +71,8 @@ The last command only reads state. With other sessions off, look for `"canStart"
 1. **Enable.** Open Control Center → Edit Controls and add LidDesk. The sun over the horizon fills in when enabled. The indicator can lag. Check the menu bar → **Open LidDesk…** for **Ready to close** before closing the lid.
 2. **Reopen.** LidDesk requests a lock, restores brightness and releases its power assertions. The switch can remain on while protection is paused. Unlock manually and wait for **Ready to close** before closing again.
 3. **Stop.** Turn off the control, choose **End Session** or quit LidDesk. Closing the status window leaves the app running. Routine changes are silent.
+
+Connecting or disconnecting power keeps a manual session on and preserves its original deadline. If macOS forces sleep with the lid closed, LidDesk can pause after confirming the lock and resume when you open the lid and unlock. AC-only sessions and power-based automation still follow your settings.
 
 Sessions stop at 30% battery or below without confirmed external power, at a battery temperature of 40°C or above, or when macOS reports elevated thermal pressure. Invalid readings, a display change or a missing heartbeat can stop a session too. These checks cannot guarantee safe operation.
 

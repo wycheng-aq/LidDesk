@@ -1,4 +1,6 @@
 #import "Link.h"
+#import <IOKit/IOMessage.h>
+#import <IOKit/pwr_mgt/IOPMLib.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -18,6 +20,29 @@ static int fail(NSString *reason) {
     post(@{@"state" : @"refused", @"message" : reason});
     return 1;
 }
+
+// Delivered on the worker run loop. Give the session one final checked tick
+// before acknowledging forced sleep, so it can lock and clean up before the
+// watchdog clocks jump. Never veto idle sleep or try to wake the computer.
+typedef struct {
+    io_connect_t connection;
+    IONotificationPortRef port;
+    io_object_t notifier;
+    BOOL pending;
+    intptr_t notification;
+} SleepMonitor;
+
+#ifndef LD_TEST
+static void sleepEvent(void *context, io_service_t service, natural_t type, void *arg) {
+    SleepMonitor *monitor = context;
+    if (type == kIOMessageCanSystemSleep)
+        IOAllowPowerChange(monitor->connection, (intptr_t)arg);
+    else if (type == kIOMessageSystemWillSleep) {
+        monitor->notification = (intptr_t)arg;
+        monitor->pending = YES;
+    }
+}
+#endif
 
 int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
     struct stat st = {0};
@@ -60,6 +85,15 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
             return fail(@"主程序已退出");
         }
         [session begin:duration now:beat until:limit == 0 ? beat + duration : limit];
+        SleepMonitor sleep = {0};
+#ifndef LD_TEST
+        if (session.running && ![session.policy[@"mode"] isEqual:@"open"]) {
+            sleep.connection = IORegisterForSystemPower(&sleep, &sleep.port, sleepEvent, &sleep.notifier);
+            if (sleep.connection)
+                CFRunLoopAddSource(CFRunLoopGetCurrent(), IONotificationPortGetRunLoopSource(sleep.port),
+                                   kCFRunLoopDefaultMode);
+        }
+#endif
         while (session.running)
             @autoreleasepool {
                 char bytes[256];
@@ -77,11 +111,21 @@ int LDWorker(NSString *token, int duration, BOOL recover, double limit) {
                 else {
                     if (n > 0 && bytes[n - 1] == '+')
                         [session noteWork:now];
-                    [session tick:now];
+                    [session tick:now willSleep:sleep.pending];
+                }
+                if (sleep.pending) {
+                    IOAllowPowerChange(sleep.connection, sleep.notification);
+                    sleep.pending = NO;
                 }
                 if (session.running)
                     CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, true);
             }
+        if (sleep.notifier)
+            IODeregisterForSystemPower(&sleep.notifier);
+        if (sleep.port)
+            IONotificationPortDestroy(sleep.port);
+        if (sleep.connection)
+            IOServiceClose(sleep.connection);
     }
     [NSProcessInfo.processInfo endActivity:activity];
     close(fd);

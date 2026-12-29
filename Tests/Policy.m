@@ -14,11 +14,109 @@ static LDSession *start(Fake *f, NSString *mode, BOOL ac, int floor, int idle, d
     [s begin:LDContinuous now:now];
     return s;
 }
+static void powerTransitions(double t) {
+    for (NSNumber *initial in @[ @NO, @YES ]) {
+        Fake *f = [Fake new];
+        f.s[@"acKnown"] = @YES;
+        f.s[@"ac"] = initial;
+        LDSession *s = start(f, @"desktop", NO, 30, 0, t);
+        NSString *token = LDRead(LDPending)[@"token"];
+        f.s[@"lid"] = @1;
+        [s tick:t + 1];
+        [s tick:t + 2];
+        REQUIRE(s.ready);
+        f.s[@"ac"] = @(!initial.boolValue);
+        [s tick:t + 4];
+        // A delayed powerd write can put the same, still-dark panel to sleep.
+        f.s[@"active"] = @NO;
+        [s tick:t + 5.5];
+        REQUIRE(s.running && !s.ready && s.closed);
+        f.s[@"active"] = @YES;
+        [s tick:t + 5.75];
+        REQUIRE(s.ready && [LDRead(LDPending)[@"token"] isEqual:token]);
+        [s tick:t + 6.5];
+        REQUIRE(s.ready && [f.s[@"brightness"] isEqual:@0]);
+        // The power profile may raise brightness on every switch. A
+        // successfully darkened panel is not a consecutive dimming failure.
+        for (int i = 0; i < 5; i++) {
+            f.s[@"ac"] = @(![f.s[@"ac"] boolValue]);
+            f.s[@"brightness"] = @0.2;
+            [s tick:t + 8 + i];
+            [s tick:t + 8.25 + i];
+            REQUIRE(s.running && s.ready && [f.s[@"brightness"] isEqual:@0]);
+        }
+        // Repeated flips cannot grant unlimited attempts without a black sample.
+        for (int i = 0; i < 4; i++) {
+            f.s[@"ac"] = @(![f.s[@"ac"] boolValue]);
+            f.s[@"brightness"] = @0.2;
+            [s tick:t + 14 + i];
+        }
+        REQUIRE(!s.running && [s.result[@"message"] isEqual:@"内屏无法保持黑屏"]);
+        REQUIRE([s.result[@"facts"][@"power"] isEqual:@"mixed"] && !LDRead(LDPending));
+    }
+    for (NSString *mode in @[ @"desktop", @"background", @"open" ]) {
+        Fake *f = [Fake new];
+        f.s[@"acKnown"] = @YES;
+        f.s[@"ac"] = @NO;
+        LDSession *s = start(f, mode, NO, 30, 0, t);
+        for (int i = 1; i <= 4; i++) {
+            f.s[@"ac"] = @(i % 2);
+            [s tick:t + i];
+            REQUIRE(s.running && !s.closed);
+        }
+        [s tick:t + 6.5];
+        [s tick:t + 8];
+        [s stop:@"test"];
+        NSCountedSet *calls = [NSCountedSet setWithArray:f.calls];
+        BOOL open = [mode isEqual:@"open"];
+        // Initial write, four edges and one coalesced refresh.
+        REQUIRE([calls countForObject:@"on"] == (open ? 0 : 6));
+        REQUIRE([calls countForObject:@"off"] == (open ? 0 : 1));
+        REQUIRE([calls countForObject:@"release"] == 1 && ![calls containsObject:@"dim"]);
+        REQUIRE(!LDRead(LDPending));
+    }
+    // Timed sessions also pause for confirmed sleep. Manual stop, stale
+    // power events, bad sensors and a failed lock must never authorize resume.
+    for (NSString *test in @[ @"sleep", @"thermal", @"battery", @"panel", @"lock", @"manual",
+                               @"external", @"stale", @"refreshDenied" ]) {
+        Fake *f = [Fake new];
+        f.s[@"acKnown"] = @YES;
+        f.s[@"ac"] = @YES;
+        LDSession *s = [[LDSession alloc] initWithDevice:f token:NSUUID.UUID.UUIDString event:nil];
+        REQUIRE([s begin:30 now:t]);
+        f.s[@"lid"] = @1;
+        [s tick:t + 1];
+        [s tick:t + 2];
+        f.s[@"ac"] = @NO;
+        f.failOn = [test isEqual:@"refreshDenied"];
+        [s tick:t + 3];
+        REQUIRE(f.failOn ? !s.running : s.ready);
+        f.s[@"active"] = @NO;
+        if ([test isEqual:@"thermal"])
+            f.s[@"thermal"] = @2;
+        if ([test isEqual:@"battery"])
+            f.s[@"battery"] = @30;
+        if ([test isEqual:@"panel"])
+            f.s[@"screen"] = @2;
+        if ([test isEqual:@"lock"])
+            f.failLock = YES;
+        if ([test isEqual:@"manual"])
+            [s stop:@"手动结束"];
+        if ([test isEqual:@"external"])
+            f.s[@"online"] = @2;
+        [s tick:t + ([test isEqual:@"stale"] ? 7 : 4) willSleep:YES];
+        REQUIRE(!s.running && [s.result[@"pausedForLock"] boolValue] == [test isEqual:@"sleep"]);
+        REQUIRE(!LDRead(LDPending) && ![LDRead(@"mock.json")[@"override"] boolValue]);
+    }
+    puts("PASS forced sleep, lock failure, power window, manual stop and safety limits");
+    puts("PASS AC attach/detach, delayed panel recovery, repeated edges and open-only isolation");
+}
 int main(void) {
     @autoreleasepool {
         int fd = LDClaim();
         REQUIRE(fd >= 0);
         double t = LDTime();
+        powerTransitions(t);
         Fake *f = [Fake new];
         REQUIRE([LDReadiness(f.snapshot, nil)[@"canStart"] boolValue]);
         REQUIRE(![LDReadiness(f.snapshot, @{})[@"canStart"] boolValue]);
@@ -29,12 +127,14 @@ int main(void) {
         REQUIRE(!start(f, @"unknown", NO, 30, 0, t).running && f.calls.count == 0);
         REQUIRE(!start(f, @"desktop", YES, 30, 0, t).running && f.calls.count == 0);
         REQUIRE(!start(f, @"desktop", NO, 75, 0, t).running && f.calls.count == 0);
+        f.s[@"acKnown"] = @YES;
         f.s[@"ac"] = @YES;
         LDSession *s = start(f, @"desktop", YES, 30, 0, t);
         REQUIRE(s.running);
         f.s[@"ac"] = @NO;
         [s tick:t + 1];
-        REQUIRE(!s.running && !LDRead(LDPending));
+        REQUIRE(!s.running && !LDRead(LDPending) && [s.result[@"message"] isEqual:@"本次会话仅限接电"]);
+        REQUIRE([[f.calls componentsJoinedByString:@","] isEqual:@"assert,on,off,release"]);
         f = [Fake new];
         s = start(f, @"background", NO, 65, 0, t);
         REQUIRE(s.running);

@@ -55,6 +55,37 @@ def cli(*args, stdin=None):
     )
 
 
+def test_power():
+    def sample(ac, lid=0, active=True):
+        path = folder / "next.json"
+        path.write_text(json.dumps(dict(ac=ac, acKnown=True, lid=lid, active=active)))
+        path.replace(folder / "input.json")
+
+    sample(True)
+    time.sleep(0.4)
+    assert inactive(rpc("status"))
+    assert rpc("start", mode="desktop", minutes=1)["ok"]
+    before = wait_for(ready)
+    sample(False)
+    wait_for(lambda s: ready(s) and not s["ac"])
+    sample(False, lid=1)
+    wait_for(lambda s: s["phase"] == "closed" and s["ready"])
+    sample(True, lid=1)
+    time.sleep(1.4)
+    sample(True, lid=1, active=False)
+    paused = wait_for(lambda s: s["phase"] == "waiting")
+    assert paused["on"] and not paused["ready"] and not (folder / "pending.json").exists()
+    sample(True)
+    resumed = wait_for(ready)
+    assert resumed["owner"] == "manual" and 0 < resumed["secondsLeft"] < before["secondsLeft"]
+    assert rpc("stop")["ok"]
+    wait_for(inactive)
+    sample(False)
+    time.sleep(0.4)
+    assert inactive(rpc("status"))
+    print("PASS power transitions keep off, armed, paused and resumed states with original timer")
+
+
 def test_watch():
     launcher = exe.parents[1] / "Resources/liddesk/liddesk"
     assert cli("watch", "0").returncode != 0
@@ -177,6 +208,7 @@ def run():
         assert not rpc("observe", source="codex", session="f" * 32, event="start")["ok"]
         result = json.loads(cli("doctor").stdout)
         assert result["canStart"] and all(result["checks"].values()), result
+        test_power()
         test_watch()
         test_tools()
         events = rpc("timeline")["events"]
