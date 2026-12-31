@@ -65,6 +65,11 @@ int main(int argc, char **argv) {
                          now:LDTime()];
         LDHub *hub = [[LDHub alloc] initWithCoordinator:model];
         NSDictionary *fields = [hub valueForKey:@"fields"];
+        NSButton *chime = (NSButton *)fields[@"powerChime"];
+        REQUIRE(chime && chime.fittingSize.width <= chime.frame.size.width);
+        chime.state = NSControlStateValueOn;
+        [(NSButton *)[hub valueForKey:@"saveButton"] performClick:nil];
+        REQUIRE([model.settings[@"powerChime"] boolValue] && [LDRead(@"options.json")[@"powerChime"] boolValue]);
         [(NSButton *)fields[@"agents"] performClick:nil];
         REQUIRE([(NSButton *)fields[@"observe"] state] == NSControlStateValueOn);
         [(NSButton *)fields[@"mute"] performClick:nil];

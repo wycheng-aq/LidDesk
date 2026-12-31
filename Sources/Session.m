@@ -13,6 +13,7 @@ NSString *LDPolicyIssue(NSDictionary *s, NSDictionary *p) {
         return nil;
     if (![p isKindOfClass:NSDictionary.class] ||
         ![@[ @"desktop", @"background", @"open" ] containsObject:p[@"mode"]] ||
+        (p[@"powerChime"] && ![p[@"powerChime"] isKindOfClass:NSNumber.class]) ||
         (p[@"mute"] && ![p[@"mute"] isKindOfClass:NSNumber.class]) ||
         ![p[@"acOnly"] isKindOfClass:NSNumber.class] || ![p[@"floor"] isKindOfClass:NSNumber.class] ||
         [p[@"floor"] intValue] < 30 || [p[@"floor"] intValue] > 100 ||
@@ -174,7 +175,8 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     BOOL background, openOnly, lockRequested, wasReady, muteMissed;
     double idleStart;
     NSNumber *lastPower;
-    double powerUntil, refreshAt, panelRetryUntil;
+    double powerUntil, refreshAt, panelRetryUntil, openRefreshAt, chimeAt, lastChime;
+    BOOL chimeChecked, chimeMissed;
 }
 - (instancetype)initWithDevice:(LDDevice *)device token:(NSString *)t event:(LDEvent)event {
     if ((self = [super init])) {
@@ -222,6 +224,8 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     if (old) {
         if (!LDStalePending(old))
             return [self refuse:@"存在未恢复的会话，请先检查恢复记录"];
+        if (LDValidRecord(old) && old[@"chimeOriginal"] && ![hw restorePowerChime:old[@"chimeOriginal"]])
+            return [self refuse:@"系统接电提示音未恢复"];
         NSString *from = [LDDataFolder() stringByAppendingPathComponent:LDPending];
         NSString *to = [LDDataFolder() stringByAppendingPathComponent:@"previous-boot.json"];
         if (rename(from.fileSystemRepresentation, to.fileSystemRepresentation))
@@ -287,6 +291,7 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
         return [self refuse:[NSString stringWithFormat:@"系统拒绝合盖控制 (0x%08x)", rc]];
     }
     lastPower = knownPower(check);
+    openRefreshAt = now + 3;
     override = !openOnly;
     _running = YES;
     [self send:@"armed" message:[self readyMessage] now:now];
@@ -319,6 +324,25 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     if (![hw setMuted:YES matching:audio[@"device"]])
         muteMissed = YES;
 }
+// Keep the original preference in the worker's existing crash journal. A
+// disabled system sound stays disabled. Never substitute audio in that case.
+- (BOOL)takeOverChime {
+    if (chimeChecked || ![_policy[@"powerChime"] boolValue])
+        return YES;
+    chimeChecked = YES;
+    NSString *original = hw.powerChimeSetting;
+    if ([original isEqual:@"disabled"])
+        return YES;
+    if ([original isEqual:@"unset"] || [original isEqual:@"enabled"]) {
+        journal[@"chimeOriginal"] = original;
+        if (!LDWrite(LDPending, journal))
+            [journal removeObjectForKey:@"chimeOriginal"];
+        else if ([hw pausePowerChime:original])
+            return YES;
+    }
+    [self stop:@"无法接管系统接电提示音"];
+    return NO;
+}
 - (void)noteWork:(double)now {
     // Extend the input-idle window only. A heartbeat cannot extend a power
     // limit, absolute deadline, or change the selected session mode.
@@ -349,8 +373,8 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
             }
         }
     }
-    // powerd shares the clamshell bit and can clear it again after the
-    // attach chime ends. Coalesce the delayed refresh across bouncing edges.
+    // A delayed refresh can repair an open-lid reset, but cannot prevent
+    // synchronous sleep when PowerChime releases DisplayWake under a closed lid.
     NSNumber *power = knownPower(latest);
     BOOL switched = override && power && lastPower && ![power isEqual:lastPower];
     if (power)
@@ -400,14 +424,34 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
     }
     // Never re-arm after a stop condition, on a replacement display, or in
     // open-only mode. The original journal and deadline remain in force.
-    if (override && (switched || (refreshAt && now >= refreshAt)) && !willSleep &&
+    // WindowServer can also clear the shared bit while open without an AC
+    // edge. The registry's last clamshell notification may still say "safe".
+    BOOL refreshOpen = !_closed && [_policy[@"powerChime"] boolValue] && now >= openRefreshAt;
+    if (override && (switched || refreshOpen || (refreshAt && now >= refreshAt)) && !willSleep &&
         (samePanel || panelOff)) {
+        openRefreshAt = now + 3;
         if (!switched)
             refreshAt = 0;
         int rc = [hw setLidOverride:YES];
         if (rc) {
             [self stop:[NSString stringWithFormat:@"系统拒绝合盖控制 (0x%08x)", rc]];
             return;
+        }
+    }
+    if (_closed && journal[@"chimeOriginal"] && ![_policy[@"mute"] boolValue]) {
+        // Only a known battery-to-AC edge may schedule sound. Let short
+        // connector bounces settle, and never replay a delayed event on wake.
+        if (!power.boolValue || willSleep)
+            chimeAt = 0;
+        else if (switched)
+            chimeAt = now + 0.35;
+        if (chimeAt && now >= chimeAt) {
+            if (now - chimeAt < 1 && (!lastChime || now - lastChime >= 2)) {
+                lastChime = now;
+                if (![hw playPowerChime])
+                    chimeMissed = YES;
+            }
+            chimeAt = 0;
         }
     }
     if (background || openOnly) {
@@ -421,6 +465,8 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
             if (!lockRequested) {
                 lockRequested = YES;
                 [hw lockScreen];
+                if (![self takeOverChime])
+                    return;
                 [self send:@"closing" message:@"后台工作中 · 正在确认锁屏" now:now];
             }
             if (_ready || now - closeTime > 2.5)
@@ -428,8 +474,11 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
             return;
         }
         if (now - lastEvent >= 1 || (_closed && !_ready)) {
-            if (_closed && !_ready)
+            if (_closed && !_ready) {
+                if (![self takeOverChime])
+                    return;
                 [self muteIfRequested];
+            }
             _ready = _closed;
             [self send:_closed ? @"closed" : @"armed" message:[self readyMessage] now:now];
         }
@@ -482,6 +531,8 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
                 return;
             }
             lastDim = now;
+            if (![self takeOverChime])
+                return;
             [self send:@"closing" message:@"已合盖，正在确认内屏" now:now];
             return;
         }
@@ -586,12 +637,20 @@ BOOL LDChallengeReady(NSDictionary *event, NSString *token, NSDictionary *s, dou
         [journal removeObjectForKey:@"muteDevice"];
     }
     journal[@"override"] = @(override);
-    BOOL pending = override || dimmed;
+    NSString *prior = journal[@"chimeOriginal"];
+    BOOL restoreChimeFailed = prior && ![hw restorePowerChime:prior];
+    if (!restoreChimeFailed)
+        [journal removeObjectForKey:@"chimeOriginal"];
+    BOOL pending = override || dimmed || restoreChimeFailed;
     if (pending)
         LDWrite(LDPending, journal);
     else
         pending = !LDRemove(LDPending);
     NSMutableArray *warnings = [NSMutableArray array];
+    if (restoreChimeFailed)
+        [warnings addObject:@"系统接电提示音未恢复"];
+    if (chimeMissed)
+        [warnings addObject:@"接电提示音播放失败"];
     if (muteMissed)
         [warnings addObject:@"此输出设备未能确认静音"];
     if (restoreAudioFailed)

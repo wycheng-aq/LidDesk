@@ -49,6 +49,88 @@ static void testBatteryTemperature(double t) {
     }
     puts("PASS macOS 27 readiness, direct and pack temperatures, missing data and 40 C cutoff");
 }
+static void testPowerChime(double t) {
+    for (NSString *test in @[ @"desktop", @"background", @"open", @"mute", @"disabled", @"optOut",
+                               @"pauseFailed", @"restoreFailed", @"crash", @"userChange", @"hot" ]) {
+        Fake *f = [Fake new];
+        f.s[@"acKnown"] = @YES;
+        f.s[@"ac"] = @YES;
+        BOOL background = [test isEqual:@"background"];
+        BOOL open = [test isEqual:@"open"];
+        BOOL mute = [test isEqual:@"mute"];
+        BOOL optIn = ![test isEqual:@"optOut"];
+        f.s[@"audio"] = @"sim-output";
+        f.chimeSetting = [test isEqual:@"disabled"] ? @"disabled" : background ? @"enabled" : @"unset";
+        NSString *before = f.chimeSetting;
+        f.failPauseChime = [test isEqual:@"pauseFailed"];
+        f.failRestoreChime = [test isEqual:@"restoreFailed"];
+        LDSession *s = [[LDSession alloc] initWithDevice:f token:NSUUID.UUID.UUIDString event:nil];
+        s.policy = @{@"mode" : open || background ? test : @"desktop", @"mute" : @(mute),
+                     @"acOnly" : @NO, @"floor" : @30, @"idle" : @0, @"powerChime" : @(optIn)};
+        REQUIRE([s begin:60 now:t]);
+        [s tick:t + 3.1];
+        REQUIRE(![f.calls containsObject:@"pauseChime"]);
+        REQUIRE([[NSCountedSet setWithArray:f.calls] countForObject:@"on"] == (open ? 0 : optIn ? 2 : 1));
+        f.s[@"lid"] = @1;
+        [s tick:t + 4];
+        if (open || f.failPauseChime) {
+            REQUIRE(!s.running && !LDRead(LDPending) && [f.chimeSetting isEqual:before]);
+            REQUIRE([f.calls containsObject:@"restoreChime"] == f.failPauseChime);
+            continue;
+        }
+        [s tick:t + 5];
+        BOOL owns = optIn && ![before isEqual:@"disabled"];
+        REQUIRE(s.ready && [f.calls containsObject:@"pauseChime"] == owns);
+        REQUIRE(![f.calls containsObject:@"chime"]);
+        // Unplug, bounce on AC, lose the sensor briefly, then settle on AC.
+        f.s[@"ac"] = @NO;
+        [s tick:t + 5.3];
+        f.s[@"ac"] = @YES;
+        [s tick:t + 5.6];
+        f.s[@"acKnown"] = @NO;
+        [s tick:t + 6.1];
+        f.s[@"acKnown"] = @YES;
+        f.s[@"ac"] = @NO;
+        [s tick:t + 6.4];
+        f.s[@"ac"] = @YES;
+        [s tick:t + 6.7];
+        [s tick:t + 6.9];
+        REQUIRE(![f.calls containsObject:@"chime"]);
+        if ([test isEqual:@"hot"]) {
+            f.s[@"thermal"] = @2;
+            [s tick:t + 7.2];
+            REQUIRE(!s.running && ![f.calls containsObject:@"chime"] && !LDRead(LDPending));
+            REQUIRE([f.chimeSetting isEqual:before]);
+            continue;
+        }
+        [s tick:t + 7.2];
+        f.s[@"ac"] = @NO;
+        [s tick:t + 7.3];
+        f.s[@"ac"] = @YES;
+        [s tick:t + 7.4];
+        [s tick:t + 7.9];
+        [s tick:t + 9.5];
+        REQUIRE(s.ready && s.running && s.closed);
+        REQUIRE([[NSCountedSet setWithArray:f.calls] countForObject:@"chime"] == (owns && !mute ? 1 : 0));
+        if ([test isEqual:@"userChange"])
+            f.chimeSetting = before = @"enabled";
+        if (![test isEqual:@"crash"]) {
+            f.s[@"lid"] = @0;
+            [s tick:t + 10];
+            REQUIRE(!s.running && !!LDRead(LDPending) == f.failRestoreChime);
+        }
+        if (LDRead(LDPending)) {
+            NSDictionary *record = LDRead(LDPending);
+            REQUIRE([record[@"chimeOriginal"] isEqual:before]);
+            f.failRestoreChime = NO;
+            s = [[LDSession alloc] initWithDevice:f token:record[@"token"] event:nil];
+            [s recover:record];
+        }
+        REQUIRE([f.chimeSetting isEqual:before] && !LDRead(LDPending));
+        REQUIRE([f.calls containsObject:@"restoreChime"] == owns);
+    }
+    puts("PASS PowerChime opt-in, AC debounce, mute, safety, restoration and worker recovery");
+}
 static void powerTransitions(double t) {
     for (NSNumber *initial in @[ @NO, @YES ]) {
         Fake *f = [Fake new];
@@ -152,6 +234,7 @@ int main(void) {
         REQUIRE(fd >= 0);
         double t = LDTime();
         testBatteryTemperature(t);
+        testPowerChime(t);
         powerTransitions(t);
         Fake *f = [Fake new];
         REQUIRE([LDReadiness(f.snapshot, nil)[@"canStart"] boolValue]);

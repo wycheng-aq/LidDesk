@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/LidDesk.png" width="132" height="132" alt="A sunrise above a closed MacBook"></p>
 <h1 align="center">LidDesk</h1>
 <p align="center"><strong>Close the lid. Can your agent still click?</strong></p>
-<p align="center">macOS 26 / 27 · Apple silicon · v0.10.5 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center">macOS 26 / 27 · Apple silicon · v0.10.6 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
 <p align="center"><a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk">Repository</a> · <a href="LICENSE">MIT</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
 **LidDesk keeps the MacBook desktop available to screen-based agents with the lid closed.** Turn it on in Control Center. The backlight goes dark while the desktop keeps rendering. No external monitor or admin password. The timer is off by default.
@@ -72,7 +72,9 @@ The last command only reads state. With other sessions off, look for `"canStart"
 2. **Reopen.** LidDesk requests a lock, restores brightness and releases its power assertions. The switch can remain on while protection is paused. Unlock manually and wait for **Ready to close** before closing again.
 3. **Stop.** Turn off the control, choose **End Session** or quit LidDesk. Closing the status window leaves the app running. Routine changes are silent.
 
-Connecting or disconnecting power keeps a manual session on and preserves its original deadline. If macOS forces sleep with the lid closed, LidDesk can pause after confirming the lock and resume when you open the lid and unlock. AC-only sessions and power-based automation still follow your settings.
+Power changes preserve the manual session deadline. AC-only sessions, battery limits and power-based automation still apply. If macOS forces sleep, LidDesk can pause after confirming the lock and resume when you open the lid and unlock.
+
+**Sleep on charger reconnect.** On some Macs the system charging sound service can release lid protection while closed. In **Modules & History → Actions**, enable **Let LidDesk play the charging sound while closed**, save and restart the session. This opt-in workaround temporarily disables the current user's PowerChime agent while closed and plays its built-in sound directly on a stable AC connection. It respects mute on close and an already disabled chime. Opening the lid or ending the session restores the original preference. Other sleep triggers remain possible. [Test and recovery details](Docs/Verification.md#charging-sound)
 
 Sessions stop at 30% battery or below without confirmed external power, at a battery temperature of 40°C or above, or when macOS reports elevated thermal pressure. Invalid readings, a display change or a missing heartbeat can stop a session too. These checks cannot guarantee safe operation.
 

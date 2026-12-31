@@ -316,3 +316,7 @@
 "定时运行" = "Timed session";
 "等待确认" = "Checking";
 "电量不高于 30% 或未知" = "Battery at 30% or lower, or unavailable";
+"合盖时由 LidDesk 代播系统接电提示音，避免接电触发休眠" = "Let LidDesk play the charging sound while closed to prevent sleep on AC attach";
+"系统接电提示音未恢复" = "System charging sound not restored";
+"无法接管系统接电提示音" = "Could not take over the system charging sound";
+"接电提示音播放失败" = "Could not play the charging sound";

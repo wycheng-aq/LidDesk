@@ -164,6 +164,20 @@ static NSString *lastStatus(void) {
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
     applyAppearance(savedAppearance());
     device = LDMakeDevice();
+    // A power preference can outlive a reboot. Never touch a live worker's
+    // journal, or replay its display and lid settings during app launch.
+    if (LDRead(LDPending)[@"chimeOriginal"]) {
+        int fd = LDClaim();
+        if (fd >= 0) {
+            NSMutableDictionary *record = LDRead(LDPending).mutableCopy;
+            if (LDValidRecord(record) && record[@"chimeOriginal"] &&
+                [device restorePowerChime:record[@"chimeOriginal"]]) {
+                [record removeObjectForKey:@"chimeOriginal"];
+                LDWrite(LDPending, record);
+            }
+            close(fd);
+        }
+    }
     handledTickets = [NSMutableOrderedSet orderedSet];
     __weak LDController *weakSelf = self;
     link = [[LDLink alloc] initWithEvent:^(NSDictionary *e) {

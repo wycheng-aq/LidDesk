@@ -1,5 +1,6 @@
 #import "Device.h"
 #ifndef LD_TEST
+#import <AppKit/AppKit.h>
 #import <CoreAudio/CoreAudio.h>
 #import <CommonCrypto/CommonDigest.h>
 #endif
@@ -204,6 +205,9 @@ static NSDictionary *readOutput(AudioDeviceID *out) {
 }
 #endif
 @implementation LDDevice {
+#ifndef LD_TEST
+    NSSound *chargeSound;
+#endif
     io_service_t root, battery;
     IOPMAssertionID systemAssertion, displayAssertion;
     void *ds, *loginFramework;
@@ -365,6 +369,101 @@ static NSDictionary *readOutput(AudioDeviceID *out) {
                                                            kCGAnyInputEventType))
     };
 }
+// The system attach sound briefly owns a DisplayWake assertion with a lid
+// modifier. Releasing it can synchronously undo our shared clamshell setting.
+// Only the opted-in worker touches this one user preference, never system volume.
+#ifndef LD_TEST
+static NSString *const chimeID = @"com.apple.PowerChime";
+static NSString *const chimePath = @"/System/Library/CoreServices/PowerChime.app/Contents";
+static CFStringRef const chimeKey = CFSTR("ChimeOnNoHardware");
+static BOOL syncChime(void) {
+    return CFPreferencesSynchronize((__bridge CFStringRef)chimeID, kCFPreferencesCurrentUser,
+                                    kCFPreferencesAnyHost);
+}
+static BOOL writeChime(CFBooleanRef disabled) {
+    CFPreferencesSetValue(chimeKey, disabled, (__bridge CFStringRef)chimeID, kCFPreferencesCurrentUser,
+                          kCFPreferencesAnyHost);
+    return syncChime();
+}
+#endif
+
+- (NSString *)powerChimeSetting {
+#ifdef LD_TEST
+    return nil;
+#else
+    CFStringRef domain = (__bridge CFStringRef)chimeID;
+    if (!syncChime() || CFPreferencesAppValueIsForced(chimeKey, domain))
+        return nil;
+    id value = CFBridgingRelease(CFPreferencesCopyValue(chimeKey, domain, kCFPreferencesCurrentUser,
+                                                       kCFPreferencesAnyHost));
+    if (!value)
+        return @"unset";
+    if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID())
+        return nil;
+    return [value boolValue] ? @"disabled" : @"enabled";
+#endif
+}
+
+- (BOOL)pausePowerChime:(NSString *)original {
+#ifdef LD_TEST
+    return NO;
+#else
+    NSString *sound = [chimePath stringByAppendingPathComponent:@"Resources/connect_power.aif"];
+    chargeSound = [[NSSound alloc] initWithContentsOfFile:sound byReference:YES];
+    if (!chargeSound || ![self.powerChimeSetting isEqual:original] || !writeChime(kCFBooleanTrue) ||
+        ![self.powerChimeSetting isEqual:@"disabled"])
+        return NO;
+    // A running agent reads the preference at launch. Let launchd start it
+    // on demand, and never signal a process merely matching a name or PID.
+    NSString *executable = [chimePath stringByAppendingPathComponent:@"MacOS/PowerChime"];
+    for (NSRunningApplication *agent in [NSRunningApplication runningApplicationsWithBundleIdentifier:chimeID]) {
+        if (agent.terminated || ![agent.executableURL.path isEqual:executable])
+            continue;
+        if (![agent terminate] && !agent.terminated)
+            return NO;
+        double until = LDTime() + 0.5;
+        while (!agent.terminated && LDTime() < until)
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, false);
+        if (!agent.terminated)
+            return NO;
+    }
+    return YES;
+#endif
+}
+
+- (BOOL)restorePowerChime:(NSString *)original {
+#ifdef LD_TEST
+    return NO;
+#else
+    [chargeSound stop];
+    chargeSound = nil;
+    if (![original isEqual:@"unset"] && ![original isEqual:@"enabled"])
+        return NO;
+    NSString *current = self.powerChimeSetting;
+    if (![current isEqual:@"disabled"])
+        return current != nil; // Preserve a later change by the user.
+    if (!writeChime([original isEqual:@"unset"] ? NULL : kCFBooleanFalse) ||
+        ![self.powerChimeSetting isEqual:original])
+        return NO;
+    // Also registered for power-source changes. Never hold up cleanup for
+    // launchd's relaunch throttle or restart an already running agent.
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:@"/bin/launchctl"];
+    task.arguments = @[ @"kickstart", [NSString stringWithFormat:@"gui/%u/com.apple.powerchime", getuid()] ];
+    task.standardInput = task.standardOutput = task.standardError = NSFileHandle.fileHandleWithNullDevice;
+    [task launchAndReturnError:nil];
+    return YES;
+#endif
+}
+
+- (BOOL)playPowerChime {
+#ifdef LD_TEST
+    return NO;
+#else
+    return chargeSound.playing || [chargeSound play];
+#endif
+}
+
 - (NSDictionary *)audioOutput {
 #ifdef LD_TEST
     return nil;

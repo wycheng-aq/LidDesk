@@ -249,12 +249,14 @@ static NSTextView *scrollText(NSView *v, NSRect frame) {
     rules = LDButton(a, LDT(@"开启自动化"), self, @selector(rules:), NSMakeRect(388, 10, 212, 35));
 }
 - (void)buildActions:(NSView *)v {
-    NSView *a = box(v, 286, 121);
-    title(a, LDT(@"合盖与开盖"), 82);
-    [self check:@"sound" label:LDT(@"合盖并确认工作后播放一声提示音") in:a y:49];
-    [self check:@"mute" label:LDT(@"合盖时静音，退出时尝试恢复原设备") in:a y:17];
-    NSView *b = box(v, 121, 153);
-    title(b, LDT(@"快捷指令"), 115);
+    NSView *a = box(v, 265, 142);
+    title(a, LDT(@"合盖与开盖"), 106);
+    [self check:@"sound" label:LDT(@"合盖并确认工作后播放一声提示音") in:a y:75];
+    [self check:@"mute" label:LDT(@"合盖时静音，退出时尝试恢复原设备") in:a y:45];
+    [self check:@"powerChime" label:LDT(@"合盖时由 LidDesk 代播系统接电提示音，避免接电触发休眠")
+             in:a y:15];
+    NSView *b = box(v, 105, 149);
+    title(b, LDT(@"快捷指令"), 114);
     [self field:@"closeShortcut"
               title:LDT(@"合盖后运行")
                  in:b
@@ -268,10 +270,10 @@ static NSTextView *scrollText(NSView *v, NSRect frame) {
         placeholder:LDT(@"快捷指令名称（可选）")
               small:NO];
     note(b, LDT(@"仅运行你自己信任的快捷指令。外部操作可能无法撤销。"), 18, 6, 576, 29);
-    NSView *c = box(v, 0, 109);
-    title(c, LDT(@"本地记录"), 73);
-    [self check:@"history" label:LDT(@"保留最近 150 条状态变化") in:c y:44];
-    note(c, LDT(@"关闭并保存会清空记录。独立的恢复文件和最近一次检测结果不受影响。"), 18, 2, 576, 37);
+    NSView *c = box(v, 0, 94);
+    title(c, LDT(@"本地记录"), 62);
+    [self check:@"history" label:LDT(@"保留最近 150 条状态变化") in:c y:35];
+    note(c, LDT(@"关闭并保存会清空记录。独立的恢复文件和最近一次检测结果不受影响。"), 18, 0, 576, 34);
 }
 - (void)buildHistory:(NSView *)v {
     NSView *a = box(v, 0, 407);

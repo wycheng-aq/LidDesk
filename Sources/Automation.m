@@ -246,6 +246,7 @@ static NSArray *loadTimeline(void) {
         @"idle" : @(60 * [config[@"idle"] intValue]),
         @"minutes" : config[@"minutes"],
         @"mute" : config[@"mute"],
+        @"powerChime" : config[@"powerChime"],
         @"sound" : config[@"sound"],
         @"closeShortcut" : config[@"closeShortcut"],
         @"openShortcut" : config[@"openShortcut"]
@@ -306,6 +307,7 @@ static NSArray *loadTimeline(void) {
         @"triggers" : _matches,
         @"following" : @(_following),
         @"tasks" : _tasks.publicRows,
+        @"powerChime" : _activePolicy[@"powerChime"] ?: _settings[@"powerChime"],
         @"agentInput" : [_settings[@"observe"] boolValue] ? @"enabled" : @"disabled",
         @"releaseIn" : @(_pendingRelease),
         @"secondsLeft" : last[@"remaining"] ?: @(-1),

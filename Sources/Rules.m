@@ -21,6 +21,7 @@ NSDictionary *LDDefaults(void) {
         @"hours" : @"",
         @"sound" : @NO,
         @"mute" : @NO,
+        @"powerChime" : @NO,
         @"closeShortcut" : @"",
         @"openShortcut" : @"",
         @"history" : @YES
@@ -81,6 +82,11 @@ BOOL LDValidSettings(NSDictionary *s) {
 }
 NSDictionary *LDSettings(void) {
     NSDictionary *s = [NSUserDefaults.standardUserDefaults dictionaryForKey:@"settingsV1"];
+    if (s && !s[@"powerChime"]) {
+        NSMutableDictionary *upgraded = s.mutableCopy;
+        upgraded[@"powerChime"] = @NO;
+        s = upgraded.copy;
+    }
     return LDValidSettings(s) ? s : LDDefaults();
 }
 // Triggers are a union. AC-only and safety rules are hard constraints, never triggers.

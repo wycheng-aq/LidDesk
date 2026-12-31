@@ -5,6 +5,8 @@
 @property NSMutableDictionary *s;
 @property NSMutableArray *calls;
 @property(copy) void (^observer)(BOOL);
+@property NSString *chimeSetting;
+@property BOOL failPauseChime, failRestoreChime;
 @property BOOL failOn, failOff, failDim, failRestore, failLock, failIdle, failListen, race;
 @end
 @implementation Fake
@@ -57,6 +59,30 @@
     if (level == 0 ? _failDim : _failRestore)
         return NO;
     _s[@"brightness"] = @(level);
+    return YES;
+}
+- (NSString *)powerChimeSetting {
+    return _chimeSetting ?: @"unset";
+}
+- (BOOL)pausePowerChime:(NSString *)original {
+    REQUIRE([LDRead(LDPending)[@"chimeOriginal"] isEqual:original]);
+    REQUIRE([self.powerChimeSetting isEqual:original]);
+    [_calls addObject:@"pauseChime"];
+    _chimeSetting = @"disabled";
+    return !_failPauseChime;
+}
+- (BOOL)restorePowerChime:(NSString *)original {
+    REQUIRE([LDRead(LDPending)[@"chimeOriginal"] isEqual:original]);
+    [_calls addObject:@"restoreChime"];
+    if (_failRestoreChime)
+        return NO;
+    if ([_chimeSetting isEqual:@"disabled"])
+        _chimeSetting = original;
+    return YES;
+}
+- (BOOL)playPowerChime {
+    REQUIRE([_chimeSetting isEqual:@"disabled"] && self.lid == 1 && [_s[@"ac"] boolValue]);
+    [_calls addObject:@"chime"];
     return YES;
 }
 - (NSDictionary *)audioOutput {

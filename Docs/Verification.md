@@ -26,6 +26,16 @@ Run `./bin/liddesk doctor` with the lid open and no active session. In v0.10.5, 
 
 保持开盖并结束会话后，运行 `./bin/liddesk doctor`。从 v0.10.5 起，`checks.supportedOS` 替代 `checks.macOS26`，支持 macOS 26 和 27。若电池主节点没有温度字段，程序会逐个读取电池包的温度，按最高值判断。电池包缺失、温度无效、达到 40°C 或热压力升高都会阻止保活。
 
+<a id="charging-sound"></a>
+
+## Charger reconnect · 合盖插拔电源
+
+On macOS 27.2, we observed `powerd` clear the clamshell setting when PowerChime released `com.apple.chimeOnAttach`. The kernel started clamshell sleep in the same millisecond. A later refresh could not keep the desktop online. The optional workaround saves the prior `com.apple.PowerChime` preference in the session journal before changing `ChimeOnNoHardware`. It asks only the system PowerChime app to quit. It plays the local `connect_power.aif` through NSSound without requesting a display wake. If interrupted, relaunch LidDesk to retry preference restoration. Use **Recover Interrupted Session** if a record remains.
+
+For a supervised trial, enable the option, start a fresh desktop session on AC, close the lid and wait for a stable dark panel. Unplug, wait a few seconds and reconnect. Check for one chime, continued desktop interaction, no new clamshell sleep in `pmset -g log`, and lock and brightness recovery on opening. Repeat starting on battery. A passing simulated test alone does not verify a physical reconnect.
+
+在有人看护的通风桌面上，开启代播选项并重新启动桌面会话。接电合盖，等内屏稳定变暗后拔电，数秒后重新接电。检查是否只响一次、桌面交互是否继续、`pmset -g log` 是否新增合盖休眠记录。开盖确认锁屏、亮度和系统接电提示音恢复。再从电池供电开始测试。若程序异常退出，重新打开 LidDesk 会尝试恢复提示音偏好。如仍有待恢复记录，请用「恢复中断的会话」。模拟测试不能代替实机插拔。
+
 ## One physical trial · 一次实机测试
 
 1. Save work, disconnect other displays and use a clean desktop on a supervised, ventilated desk. Start with the computer open. Never test inside a bag.
