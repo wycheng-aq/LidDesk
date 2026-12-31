@@ -116,7 +116,8 @@ static void unit(void) {
     fixture.s[@"brightness"] = @0.2;
     REQUIRE(!LDChallengeReady(event, @"test", fixture.snapshot, t));
     for (NSDictionary *bad in @[
-             @{@"os" : @27},
+             @{@"os" : @25},
+             @{@"os" : @28},
              @{@"login" : @0},
              @{@"login" : @(LDShielded)},
              @{@"lid" : @1},

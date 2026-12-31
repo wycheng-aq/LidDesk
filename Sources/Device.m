@@ -94,11 +94,66 @@ LDLogin LDLoginState(NSDictionary *session, NSTimeInterval now) {
     return LDShielded;
 }
 
-static NSNumber *number(io_service_t service, CFStringRef key) {
+static id property(io_service_t service, CFStringRef key) {
     if (!service)
         return nil;
-    id value = CFBridgingRelease(IORegistryEntryCreateCFProperty(service, key, NULL, 0));
+    return CFBridgingRelease(IORegistryEntryCreateCFProperty(service, key, NULL, 0));
+}
+
+static NSNumber *number(io_service_t service, CFStringRef key) {
+    id value = property(service, key);
     return [value isKindOfClass:NSNumber.class] ? value : nil;
+}
+
+// Both registry layouts report hundredths of a degree Celsius. Reject booleans,
+// malformed values and partial pack readings instead of treating them as cool.
+static BOOL numeric(id value) {
+    return [value isKindOfClass:NSNumber.class] &&
+           CFGetTypeID((__bridge CFTypeRef)value) == CFNumberGetTypeID();
+}
+
+static double celsius(id raw) {
+    if (!numeric(raw))
+        return -1;
+    double value = [raw doubleValue];
+    return isfinite(value) && value > 0 ? value / 100.0 : -1;
+}
+
+double LDBatteryCelsius(id direct, id packCount, NSArray *packs) {
+    if (direct)
+        return celsius(direct);
+    if (!packs.count || !numeric(packCount) || ![packCount isEqual:@(packs.count)])
+        return -1;
+    double hottest = -1;
+    for (id data in packs) {
+        double temp = [data isKindOfClass:NSDictionary.class] ? celsius(data[@"Temperature"]) : -1;
+        if (temp <= 0)
+            return -1;
+        hottest = MAX(hottest, temp);
+    }
+    return hottest;
+}
+
+static double batteryCelsius(io_service_t battery) {
+    id direct = property(battery, CFSTR("Temperature"));
+    if (direct || !battery)
+        return LDBatteryCelsius(direct, nil, nil);
+
+    // Some MacBooks on macOS 27 expose Temperature only in BatteryData on
+    // AppleSmartBatteryPack children. Read live values from this battery only.
+    io_iterator_t children = IO_OBJECT_NULL;
+    if (IORegistryEntryGetChildIterator(battery, kIOServicePlane, &children) != KERN_SUCCESS)
+        return -1;
+    NSMutableArray *packs = [NSMutableArray array];
+    io_object_t child;
+    while ((child = IOIteratorNext(children))) {
+        if (IOObjectConformsTo(child, "AppleSmartBatteryPack"))
+            [packs addObject:property(child, CFSTR("BatteryData")) ?: NSNull.null];
+        IOObjectRelease(child);
+    }
+    BOOL valid = IOIteratorIsValid(children);
+    IOObjectRelease(children);
+    return valid ? LDBatteryCelsius(nil, property(battery, CFSTR("BatteryPackCount")), packs) : -1;
 }
 
 static void lidEvent(void *refcon, io_service_t service, natural_t type, void *arg) {
@@ -288,7 +343,6 @@ static NSDictionary *readOutput(AudioDeviceID *out) {
     BOOL visible = panel && CGDisplayIsActive(panel) && !CGDisplayIsAsleep(panel);
     NSNumber *ac = number(battery, CFSTR("ExternalConnected"));
     NSInteger bat = (number(battery, CFSTR("CurrentCapacity")) ?: @(-1)).integerValue;
-    NSInteger batteryTemp = (number(battery, CFSTR("Temperature")) ?: @(-1)).integerValue;
     NSInteger disabled = (number(root, CFSTR("SleepDisabled")) ?: @(-1)).integerValue;
     return @{
         @"lid" : @(self.lid),
@@ -296,7 +350,7 @@ static NSDictionary *readOutput(AudioDeviceID *out) {
         @"battery" : @(bat),
         @"ac" : @(ac.boolValue),
         @"acKnown" : @(ac != nil),
-        @"batteryC" : @(batteryTemp / 100.0),
+        @"batteryC" : @(batteryCelsius(battery)),
         @"thermal" : @(NSProcessInfo.processInfo.thermalState),
         @"sleepDisabled" : @(disabled),
         @"screen" : @(panel),

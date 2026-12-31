@@ -3,6 +3,7 @@
 
 typedef NS_ENUM(NSInteger, LDLogin) { LDUnknown, LDUnlocked, LDShielded, LDLocked };
 LDLogin LDLoginState(NSDictionary *session, NSTimeInterval now);
+double LDBatteryCelsius(id direct, id packCount, NSArray *packs);
 double LDTime(void);
 NSString *LDBootID(void);
 NSString *LDDataFolder(void);

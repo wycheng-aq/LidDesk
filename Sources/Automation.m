@@ -46,6 +46,7 @@ static NSDictionary *reasons(void) {
             @"无法读取盖子状态" : @"lidUnknown",
             @"请先开盖" : @"lidClosed",
             @"当前实验仅支持 macOS 26" : @"unsupportedOS",
+            @"当前实验仅支持 macOS 26 或 27" : @"unsupportedOS",
             @"会话已锁定或不可用" : @"unavailable",
             @"系统睡眠已被禁用或状态未知" : @"systemSleep",
             @"请先调亮内屏，或检查亮度读取" : @"brightness",

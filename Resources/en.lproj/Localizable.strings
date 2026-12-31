@@ -88,6 +88,7 @@
 "恢复失败，请调亮屏幕并重新启动电脑" = "Recovery failed. Increase brightness and restart.";
 "会话进程异常退出" = "Session worker stopped unexpectedly";
 "当前实验仅支持 macOS 26" = "Requires macOS 26";
+"当前实验仅支持 macOS 26 或 27" = "Requires macOS 26 or 27";
 "亮度或锁屏接口不可用" = "Brightness or screen lock unavailable";
 "系统睡眠已被禁用或状态未知" = "System sleep disabled or unknown";
 "无法读取盖子状态" = "Cannot read lid state";

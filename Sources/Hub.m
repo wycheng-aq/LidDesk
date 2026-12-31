@@ -51,7 +51,7 @@ static NSString *phrase(NSString *key) {
         @"timer" : LDT(@"计时结束"),
         @"lidClosed" : LDT(@"请先开盖"),
         @"lidUnknown" : LDT(@"无法读取盖子状态"),
-        @"unsupportedOS" : LDT(@"当前实验仅支持 macOS 26"),
+        @"unsupportedOS" : LDT(@"当前实验仅支持 macOS 26 或 27"),
         @"unavailable" : LDT(@"会话已锁定或不可用"),
         @"systemSleep" : LDT(@"系统睡眠已被禁用或状态未知"),
         @"brightness" : LDT(@"请先调亮内屏，或检查亮度读取"),

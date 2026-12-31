@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/LidDesk.png" width="132" height="132" alt="合拢的笔记本上方露出太阳"></p>
 <h1 align="center">LidDesk</h1>
 <p align="center"><strong>合上 MacBook，Agent 还能点击吗？</strong></p>
-<p align="center">macOS 26 · Apple silicon · v0.10.3 · 实验版<br><a href="README.md">English</a> · 简体中文</p>
+<p align="center">macOS 26 / 27 · Apple silicon · v0.10.5 · 实验版<br><a href="README.md">English</a> · 简体中文</p>
 <p align="center"><a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk">项目仓库</a> · <a href="LICENSE">MIT</a> · <a href="CONTRIBUTING.md#zh">参与开发</a></p>
 
 **LidDesk 让桌面 Agent 在 MacBook 合盖后继续读屏和点击。** 在控制中心打开开关，合盖后背光调到零，桌面继续渲染。无需外接显示器或管理员密码，默认没有倒计时。
@@ -50,9 +50,9 @@
 
 ## 在本机编译
 
-适用于搭载 Apple 芯片、运行 macOS 26 的 MacBook，仅支持单内屏。先保存工作，退出其他防休眠工具，断开外接及虚拟显示器，调亮内屏。
+适用于搭载 Apple 芯片、运行 macOS 26 或 27 的 MacBook，仅支持单内屏。先保存工作，退出其他防休眠工具，断开外接及虚拟显示器，调亮内屏。
 
-需要 macOS 26 SDK、Swift、Clang 和 Python 3。使用 Apple 命令行工具，无第三方包依赖。脚本采用本地临时签名，目前没有经过 Apple 公证的安装包。
+需要 macOS 26 或 27 SDK、Swift、Clang 和 Python 3。使用 Apple 命令行工具，无第三方包依赖。脚本采用本地临时签名，目前没有经过 Apple 公证的安装包。
 
 ```sh
 git clone https://github.com/wycheng-aq/LidDesk.git
@@ -93,6 +93,8 @@ python3 Tests/validate_bundle.py
 | 合盖前 | 让 Agent 只通过截图、键盘和鼠标操作验证窗口。 |
 | 合盖满 30 秒后 | 窗口会生成新的六位数。让 Agent 重新截图，输入新数字并点击「验证」。 |
 | 开盖解锁后 | 核对 Agent 截图和验证结果。用 `python3 Tests/check_closed.py` 检查交互记录是否属于最近一次合盖。 |
+
+在一台运行 macOS 27.2 的 MacBook 上，启动检查和 3 秒开盖会话已通过。macOS 27 上的实机合盖输入和开盖恢复仍待验证。
 
 早期版本曾在一台 M2 MacBook、macOS 26.5.2 上完成 43 秒的实机合盖交互。持续运行模式通过了模拟设备测试。其他机型以及长时间真实合盖运行的可靠性仍需验证。
 

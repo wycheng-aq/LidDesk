@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/LidDesk.png" width="132" height="132" alt="A sunrise above a closed MacBook"></p>
 <h1 align="center">LidDesk</h1>
 <p align="center"><strong>Close the lid. Can your agent still click?</strong></p>
-<p align="center">macOS 26 · Apple silicon · v0.10.3 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center">macOS 26 / 27 · Apple silicon · v0.10.5 · Experimental<br>English · <a href="README.zh-CN.md">简体中文</a></p>
 <p align="center"><a href="https://github.com/wycheng-aq">wycheng</a> · <a href="https://github.com/wycheng-aq/LidDesk">Repository</a> · <a href="LICENSE">MIT</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
 **LidDesk keeps the MacBook desktop available to screen-based agents with the lid closed.** Turn it on in Control Center. The backlight goes dark while the desktop keeps rendering. No external monitor or admin password. The timer is off by default.
@@ -50,9 +50,9 @@ Choose **View Report** in either app to save a PNG, Markdown or JSON. A correct 
 
 ## Try it locally
 
-The build targets **Apple silicon MacBooks running macOS 26** with one built-in display. Disconnect external and virtual displays, quit other sleep utilities, save your work and turn up the screen brightness.
+The build targets **Apple silicon MacBooks running macOS 26 or 27** with one built-in display. Disconnect external and virtual displays, quit other sleep utilities, save your work and turn up the screen brightness.
 
-Use the macOS 26 SDK, Swift, Clang and Python 3. The build uses Apple's command line tools and has no package dependencies. It signs the app locally with an ad hoc signature. There is no notarized download.
+Use the macOS 26 or 27 SDK, Swift, Clang and Python 3. The build uses Apple's command line tools and has no package dependencies. It signs the app locally with an ad hoc signature. There is no notarized download.
 
 ```sh
 git clone https://github.com/wycheng-aq/LidDesk.git
@@ -93,6 +93,8 @@ LidDesk includes a small test that generates a fresh six-digit number **after 30
 | Before closing | Open **Test Input…** and check that your agent can already interact with this window. LidDesk grants no permissions and does not run an agent. |
 | Lid closed | Ask the agent to take a fresh screenshot, type the new code into that window and click **Verify**. Use only the screen, keyboard and mouse. |
 | After unlocking | Check the agent's screenshot and the app's result. Run `python3 Tests/check_closed.py` to match the interaction to the most recent closed session. |
+
+On macOS 27.2, the startup checks and a three-second open-lid session passed on one MacBook. Closed-lid input and reopening on macOS 27 remain unverified.
 
 An earlier build passed a 43-second physical trial on one M2 MacBook with macOS 26.5.2. That result does not establish long-duration reliability or compatibility on other models. The continuous mode tests use simulated hardware.
 

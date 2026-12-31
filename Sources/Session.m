@@ -51,9 +51,16 @@ static BOOL chargeOK(NSDictionary *s) {
 static NSNumber *knownPower(NSDictionary *s) {
     return [s[@"acKnown"] isEqual:@YES] && [s[@"ac"] isKindOfClass:NSNumber.class] ? s[@"ac"] : nil;
 }
+static BOOL supportedOS(NSDictionary *s) {
+    return [s[@"os"] isEqual:@26] || [s[@"os"] isEqual:@27];
+}
+static BOOL temperatureOK(NSDictionary *s) {
+    double temperature = [s[@"batteryC"] doubleValue];
+    return temperature > 0 && temperature < 40;
+}
 static NSString *checkHardware(NSDictionary *s, BOOL starting, BOOL allowLock) {
-    if (![s[@"os"] isEqual:@26])
-        return @"当前实验仅支持 macOS 26";
+    if (!supportedOS(s))
+        return @"当前实验仅支持 macOS 26 或 27";
     if (![s[@"interfaces"] boolValue])
         return @"亮度或锁屏接口不可用";
     if (![s[@"sleepDisabled"] isEqual:@0])
@@ -69,7 +76,7 @@ static NSString *checkHardware(NSDictionary *s, BOOL starting, BOOL allowLock) {
         return @"热压力升高或未知";
     if (!chargeOK(s))
         return @"请接电或充至 30% 以上，并检查电量读数";
-    if ([s[@"batteryC"] doubleValue] <= 0 || [s[@"batteryC"] doubleValue] >= 40)
+    if (!temperatureOK(s))
         return @"电池温度达到 40°C 或读数异常";
     if ([s[@"online"] intValue] > 1)
         return @"请断开额外显示器和虚拟屏";
@@ -94,7 +101,7 @@ NSDictionary *LDReadiness(NSDictionary *s, NSDictionary *pending) {
     BOOL single = [s[@"online"] isEqual:@1] && [s[@"active"] boolValue] && [s[@"screen"] intValue] > 0;
     double light = [s[@"brightness"] doubleValue];
     NSDictionary *checks = @{
-        @"macOS26" : @([s[@"os"] isEqual:@26]),
+        @"supportedOS" : @(supportedOS(s)),
         @"interfaces" : @([s[@"interfaces"] boolValue]),
         @"sleepEnabled" : @([s[@"sleepDisabled"] isEqual:@0]),
         @"lidOpen" : @([s[@"lid"] isEqual:@0]),
@@ -102,8 +109,7 @@ NSDictionary *LDReadiness(NSDictionary *s, NSDictionary *pending) {
         @"oneBuiltin" : @(single),
         @"brightness" : (light > 0 && light <= 1 ? @YES : @NO),
         @"charge" : @(chargeOK(s)),
-        @"batteryTemperature" :
-            ([s[@"batteryC"] doubleValue] > 0 && [s[@"batteryC"] doubleValue] < 40 ? @YES : @NO),
+        @"batteryTemperature" : @(temperatureOK(s)),
         @"thermal" : @([s[@"thermal"] isEqual:@(NSProcessInfoThermalStateNominal)]),
         @"noSessionRecord" : blocked ? @NO : @YES
     };

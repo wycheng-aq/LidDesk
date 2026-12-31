@@ -14,6 +14,41 @@ static LDSession *start(Fake *f, NSString *mode, BOOL ac, int floor, int idle, d
     [s begin:LDContinuous now:now];
     return s;
 }
+static void testBatteryTemperature(double t) {
+    NSDictionary *cool = @{@"Temperature" : @3229};
+    NSDictionary *hot = @{@"Temperature" : @4000};
+    REQUIRE(LDBatteryCelsius(@3140, nil, nil) == 31.4);
+    REQUIRE(LDBatteryCelsius(@4000, @1, @[ cool ]) == 40);
+    REQUIRE(LDBatteryCelsius(nil, @1, @[ cool ]) == 32.29);
+    REQUIRE(LDBatteryCelsius(nil, nil, nil) < 0);
+    REQUIRE(LDBatteryCelsius(nil, @2, @[ cool ]) < 0);
+    REQUIRE(LDBatteryCelsius(nil, @YES, @[ cool ]) < 0);
+    REQUIRE(LDBatteryCelsius(nil, @1, @[ NSNull.null ]) < 0);
+    REQUIRE(LDBatteryCelsius(nil, @1, @[ @{@"VirtualTemperature" : @3000} ]) < 0);
+    for (id invalid in @[ @0, @(-1), @YES, @"3100", NSNull.null, @(NAN), @(INFINITY) ]) {
+        REQUIRE(LDBatteryCelsius(invalid, @1, @[ cool ]) < 0);
+        REQUIRE(LDBatteryCelsius(nil, @1, @[ @{@"Temperature" : invalid} ]) < 0);
+    }
+    NSArray *mixed = @[ hot, cool ];
+    REQUIRE(LDBatteryCelsius(nil, @2, mixed) == 40);
+    for (NSArray *packs in @[ mixed, @[ cool, @{} ] ]) {
+        Fake *f = [Fake new];
+        f.s[@"os"] = @27;
+        f.s[@"batteryC"] = @(LDBatteryCelsius(nil, @1, @[ cool ]));
+        NSDictionary *audit = LDReadiness(f.snapshot, nil);
+        REQUIRE([audit[@"canStart"] boolValue] && [audit[@"checks"][@"supportedOS"] boolValue]);
+        REQUIRE(!LDCheckResume(f.snapshot, @1));
+        LDSession *s = start(f, @"desktop", NO, 30, 0, t);
+        REQUIRE(s.running);
+        f.s[@"batteryC"] = @(LDBatteryCelsius(nil, @2, packs));
+        [s tick:t + 1];
+        REQUIRE(!s.running && !LDRead(LDPending) && [f.calls containsObject:@"off"]);
+        REQUIRE([s.result[@"message"] isEqual:@"电池温度达到 40°C 或读数异常"]);
+        REQUIRE(![LDReadiness(f.snapshot, nil)[@"canStart"] boolValue]);
+        REQUIRE(LDCheckResume(f.snapshot, @1));
+    }
+    puts("PASS macOS 27 readiness, direct and pack temperatures, missing data and 40 C cutoff");
+}
 static void powerTransitions(double t) {
     for (NSNumber *initial in @[ @NO, @YES ]) {
         Fake *f = [Fake new];
@@ -116,11 +151,12 @@ int main(void) {
         int fd = LDClaim();
         REQUIRE(fd >= 0);
         double t = LDTime();
+        testBatteryTemperature(t);
         powerTransitions(t);
         Fake *f = [Fake new];
         REQUIRE([LDReadiness(f.snapshot, nil)[@"canStart"] boolValue]);
         REQUIRE(![LDReadiness(f.snapshot, @{})[@"canStart"] boolValue]);
-        f.s[@"os"] = @27;
+        f.s[@"os"] = @28;
         REQUIRE(![LDReadiness(f.snapshot, nil)[@"canStart"] boolValue]);
         REQUIRE(!start(f, @"desktop", NO, 30, 0, t).running && f.calls.count == 0);
         f.s[@"os"] = @26;
